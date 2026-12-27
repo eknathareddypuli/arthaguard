@@ -1,0 +1,39 @@
+{
+  "smallSavings": {
+    "period": "October to December 2026",
+    "validUntil": "2026-12-31",
+    "rates": { "poSavings": 4.0, "td1": 6.9, "td2": 7.0, "td3": 7.1, "td5": 7.5, "rd": 6.7, "mis": 7.4, "nsc": 7.7, "kvp": 7.5, "ppf": 7.1, "scss": 8.2, "ssy": 8.2 }
+  },
+  "rbiBond": { "period": "July to December 2026", "rate": 8.05 },
+  "epf": { "period": "2025-26", "rate": 8.25 },
+  "bankFd": {
+    "asOf": "2026-12-23",
+    "banks": [
+      { "name": "State Bank of India", "type": "Public", "y1": 6.5, "y3": 6.3, "y5": 6.05 },
+      { "name": "Punjab National Bank", "type": "Public", "y1": 6.5, "y3": 6.3, "y5": 6.35 },
+      { "name": "Bank of Baroda", "type": "Public", "y1": 6.25, "y3": 6.25, "y5": 6.3 },
+      { "name": "Canara Bank", "type": "Public", "y1": 6.6, "y3": 6.25, "y5": 6.25 },
+      { "name": "Union Bank of India", "type": "Public", "y1": 6.5, "y3": 6.3, "y5": 6.3 },
+      { "name": "Central Bank of India", "type": "Public", "y1": 6.3, "y3": 6.5, "y5": 6.5 },
+      { "name": "HDFC Bank", "type": "Private", "y1": 6.6, "y3": 6.9, "y5": 6.75 },
+      { "name": "ICICI Bank", "type": "Private", "y1": 6.6, "y3": 6.9, "y5": 6.75 },
+      { "name": "Axis Bank", "type": "Private", "y1": 6.65, "y3": 6.9, "y5": 6.9 },
+      { "name": "Kotak Mahindra Bank", "type": "Private", "y1": 6.6, "y3": 6.75, "y5": 6.75 },
+      { "name": "IDFC First Bank", "type": "Private", "y1": 6.5, "y3": 7.1, "y5": 6.75 },
+      { "name": "IndusInd Bank", "type": "Private", "y1": 6.75, "y3": 7.25, "y5": 6.65 },
+      { "name": "YES Bank", "type": "Private", "y1": 6.75, "y3": 7.25, "y5": 6.75 },
+      { "name": "RBL Bank", "type": "Private", "y1": 7.0, "y3": 7.4, "y5": 6.7 },
+      { "name": "Bandhan Bank", "type": "Private", "y1": 7.0, "y3": 7.25, "y5": 5.85 },
+      { "name": "DCB Bank", "type": "Private", "y1": 6.9, "y3": 7.0, "y5": 7.5 },
+      { "name": "SBM Bank India", "type": "Private", "y1": 7.1, "y3": 7.1, "y5": 7.0 },
+      { "name": "Unity Small Finance Bank", "type": "Small finance", "y1": 7.5, "y3": 6.75, "y5": 6.75 },
+      { "name": "Jana Small Finance Bank", "type": "Small finance", "y1": 7.3, "y3": 8.1, "y5": 7.77 },
+      { "name": "Suryoday Small Finance Bank", "type": "Small finance", "y1": 7.25, "y3": 7.25, "y5": 8.25 },
+      { "name": "Ujjivan Small Finance Bank", "type": "Small finance", "y1": 7.25, "y3": 7.25, "y5": 7.2 },
+      { "name": "Equitas Small Finance Bank", "type": "Small finance", "y1": 7.25, "y3": 7.25, "y5": 7.15 },
+      { "name": "Capital Small Finance Bank", "type": "Small finance", "y1": 7.0, "y3": 7.0, "y5": 7.0 },
+      { "name": "Shivalik Small Finance Bank", "type": "Small finance", "y1": 6.0, "y3": 7.5, "y5": 6.25 },
+      { "name": "ESAF Small Finance Bank", "type": "Small finance", "y1": 6.0, "y3": 6.0, "y5": 5.75 }
+    ]
+  }
+}

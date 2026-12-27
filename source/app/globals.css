@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #f4f6f9;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --muted: #eef1f5;
+  --muted-foreground: #526079;
+  --border: #dde3eb;
+  --input: #8b98ab;
+  --primary: #0f172a;
+  --primary-foreground: #ffffff;
+  --ring: #1b64be;
+  --caution: #e08a00;
+  --lift: 0 1px 2px rgb(15 23 42 / 0.05), 0 8px 24px -12px rgb(15 23 42 / 0.14);
+  /* Bucket identity. Each set is validated for colour-blind separation in this order. */
+  --bucket-bank: #1b64be;
+  --bucket-fund: #9887ef;
+  --bucket-crypto: #0e93ae;
+  --bucket-insurance: #b5476f;
+  --bucket-other: #a08a3c;
+  --kept: #0f172a;
+  --lost-tax: #8290a6;
+  --lost-inflation: #c3ccd9;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0c1320;
+  --foreground: #e8edf5;
+  --card: #151d2c;
+  --muted: #1f293b;
+  --muted-foreground: #a3b0c5;
+  --border: #2b374c;
+  --input: #6b7b96;
+  --primary: #e8edf5;
+  --primary-foreground: #0c1320;
+  --ring: #7fb0ff;
+  --caution: #f5a524;
+  --lift: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
+  --bucket-bank: #2c6fd0;
+  --bucket-fund: #9d8cf0;
+  --bucket-crypto: #1494b0;
+  --bucket-insurance: #c9527d;
+  --bucket-other: #a8913f;
+  --kept: #e8edf5;
+  --lost-tax: #7385a1;
+  --lost-inflation: #3d4c66;
+  /* The few Tailwind shades used directly, re-picked for the dark surface. */
+  --color-slate-50: #1a2334;
+  --color-slate-100: #243046;
+  --color-slate-300: #3a4863;
+  --color-slate-400: #7b8ba6;
+  --color-slate-500: #93a2ba;
+  --color-slate-700: #c5cfde;
+  --color-slate-900: #e8edf5;
+  --color-amber-100: #3b2d10;
+  --color-amber-300: #7d5f18;
+  --color-amber-500: #f5a524;
+  --color-amber-600: #f5a524;
+  --color-amber-800: #fbd38d;
+  --color-amber-900: #fbd99c;
+  --color-amber-950: #fdebc4;
+  --color-rose-100: #47202b;
+  --color-rose-300: #8d3c4f;
+  --color-rose-600: #ff8fa3;
+  --color-rose-700: #ff9aac;
+  --color-rose-800: #ffb3c0;
+  --color-rose-900: #ffc7d0;
+  --color-emerald-50: #10332a;
+  --color-emerald-600: #2fb58a;
+  --color-emerald-700: #56d3a8;
+  --color-emerald-800: #8ae6c5;
+}
+
+@theme inline {
+  --font-sans: "Anek Latin Variable", "Noto Sans", "Nirmala UI", ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --shadow-lift: var(--lift);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; }
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled), [role="button"], summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+
+@utility num { font-variant-numeric: tabular-nums; }
+
+/* ---------- motion: under half a second each, once, and only to explain ---------- */
+@keyframes rise { from { transform: scaleY(0); } }
+@keyframes draw-x { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pulse-once { 40% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--caution) 35%, transparent); } }
+.settle { animation: settle 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+
+/* ---------- printing: only the report ---------- */
+.report { display: none; }
+@media print {
+  @page { size: A4; margin: 16mm 14mm; }
+  body { background: #fff; }
+  .screen { display: none !important; }
+  .report { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

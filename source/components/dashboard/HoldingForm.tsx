@@ -1,0 +1,170 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Checkbox, Field, Input, Select } from "@/components/ui/field";
+import { addMonths, monthsBetween } from "@/lib/dates";
+import { RATES } from "@/lib/rates";
+import { TOKEN_SYMBOLS } from "@/lib/tokens";
+import { BANK_SCHEME_TYPES, CRYPTO_VENUES, MF_CATEGORIES, OTHER_KINDS, POLICY_TYPES, TAX_SLABS, type BucketId, type Holding } from "@/lib/types";
+import { holdingSchema } from "@/lib/validation";
+
+type Values = Record<string, string>;
+export type Prefill = Values;
+const str = (n: number | null) => (n === null ? "" : String(n));
+const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(/[₹,\s%]/g, "")));
+
+const EMPTY: Values = {
+  bankName: "", schemeType: "FD", principal: "", ratePct: "", startDate: "", maturityDate: "", taxSlabPct: "", bondValue: "", originalSubscriber: "yes",
+  schemeName: "", amfiCode: "", category: "Large Cap", invested: "", currentValue: "", units: "", months: "",
+  policyName: "", policyType: "Traditional", annualPremium: "", premiumYears: "", maturityAmount: "", sumAssured: "", surrenderValue: "",
+  kind: "EPF", name: "",
+  coinId: "", symbol: "BTC", quantity: "", buyPrice: "", buyCurrency: "INR", venue: "Indian exchange",
+};
+
+function toValues(h: Holding, today: string): Values {
+  if (h.bucket === "bank") return { ...EMPTY, bankName: h.bankName, schemeType: h.schemeType, principal: str(h.principal), ratePct: str(h.ratePct), startDate: h.startDate, maturityDate: h.maturityDate ?? "", taxSlabPct: str(h.taxSlabPct), bondValue: str(h.currentValue), originalSubscriber: h.originalSubscriber ? "yes" : "" };
+  if (h.bucket === "insurance") return { ...EMPTY, policyName: h.policyName, policyType: h.policyType, annualPremium: str(h.annualPremium), premiumYears: str(h.premiumYears), startDate: h.startDate, maturityDate: h.maturityDate, maturityAmount: str(h.maturityAmount), sumAssured: str(h.sumAssured), surrenderValue: str(h.surrenderValue) };
+  const months = String(monthsBetween(h.purchaseDate, today));
+  if (h.bucket === "other") return { ...EMPTY, kind: h.kind, name: h.name, invested: str(h.invested), currentValue: str(h.currentValue), ratePct: str(h.ratePct), months };
+  if (h.bucket === "mutualFund") return { ...EMPTY, schemeName: h.schemeName, amfiCode: h.amfiCode ?? "", category: h.category, invested: str(h.invested), currentValue: str(h.currentValue), units: str(h.units), months };
+  return { ...EMPTY, coinId: h.coinId ?? "", symbol: h.symbol, quantity: str(h.quantity), buyPrice: str(h.buyPrice), buyCurrency: h.buyCurrency, venue: h.venue, months };
+}
+
+/** The current official rate as a hint; the visitor's own rate may differ by opening date. */
+function schemeRate(type: string): string | undefined {
+  const r = RATES.smallSavings.rates;
+  const rate = ({ PPF: r.ppf, SCSS: r.scss, SSY: r.ssy, NSC: r.nsc, KVP: r.kvp, MIS: r.mis, "RBI Bond": RATES.rbiBond.rate, SGB: 2.5 } as Record<string, number>)[type];
+  if (type === "Post Office TD") return `Now ${r.td1}% to ${r.td5}%, by term`;
+  return rate === undefined ? undefined : type === "SGB" ? "2.5% on most issues" : `Now ${rate}%. Yours is set by when you opened it`;
+}
+
+interface Props { bucket: BucketId; holding: Holding | null; prefill?: Prefill; today: string; onSave(h: Holding): void; onClose(): void }
+
+export function HoldingForm({ bucket, holding, prefill, today, onSave, onClose }: Props) {
+  const [initial] = useState<Values>(() => (holding ? toValues(holding, today) : { ...EMPTY, startDate: today, ...prefill }));
+  const [v, setV] = useState(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = (key: string) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [key]: e.target.value }));
+  const is = (...types: string[]) => types.includes(v.schemeType);
+  const contributes = v.kind === "EPF" || v.kind === "NPS";
+
+  function build(): { value: unknown; monthsError?: string } {
+    const id = holding?.id ?? crypto.randomUUID();
+    if (bucket === "bank") {
+      return { value: {
+        id, bucket, bankName: v.bankName, schemeType: v.schemeType, principal: num(v.principal), ratePct: num(v.ratePct), startDate: v.startDate,
+        maturityDate: is("Savings") ? null : v.maturityDate || null, taxSlabPct: num(v.taxSlabPct),
+        currentValue: is("SGB") ? num(v.bondValue) : null, originalSubscriber: is("SGB") && v.originalSubscriber === "yes",
+      } };
+    }
+    if (bucket === "insurance") {
+      return { value: { id, bucket, policyName: v.policyName, policyType: v.policyType, annualPremium: num(v.annualPremium), premiumYears: num(v.premiumYears), startDate: v.startDate, maturityDate: v.maturityDate, maturityAmount: num(v.maturityAmount), sumAssured: num(v.sumAssured), surrenderValue: num(v.surrenderValue) } };
+    }
+    const months = num(v.months);
+    const ok = months !== null && Number.isInteger(months) && months >= 0 && months <= 600;
+    // Keep the exact stored date unless the months were actually changed.
+    const purchaseDate = holding && "purchaseDate" in holding && v.months === initial.months ? holding.purchaseDate : ok ? addMonths(today, -months) : today;
+    const monthsError = ok ? undefined : "Enter whole months, such as 18";
+    if (bucket === "other") return { monthsError, value: { id, bucket, kind: v.kind, name: v.name, invested: num(v.invested), currentValue: num(v.currentValue), ratePct: contributes ? num(v.ratePct) : null, purchaseDate } };
+    return bucket === "mutualFund"
+      ? { monthsError, value: { id, bucket, schemeName: v.schemeName, amfiCode: v.amfiCode.trim() || null, category: v.category, invested: num(v.invested), currentValue: num(v.currentValue), units: num(v.units), purchaseDate } }
+      : { monthsError, value: { id, bucket, symbol: v.symbol, coinId: v.coinId || null, quantity: num(v.quantity), buyPrice: num(v.buyPrice), buyCurrency: v.buyCurrency, venue: v.venue, purchaseDate } };
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const { value, monthsError } = build();
+    const parsed = holdingSchema.safeParse(value);
+    if (parsed.success && !monthsError) return onSave(parsed.data);
+    const next: Record<string, string> = {};
+    for (const i of parsed.error?.issues ?? []) {
+      const key = bucket === "bank" && i.path[0] === "currentValue" ? "bondValue" : String(i.path[0]);
+      next[key] ??= i.message;
+    }
+    // Zod skips cross-field rules while a basic field is invalid, so repeat them to show everything at once.
+    if (bucket === "bank" && !is("Savings") && !v.maturityDate) next.maturityDate ??= "Enter the maturity date";
+    if (bucket === "bank" && is("SGB") && !v.bondValue.trim()) next.bondValue ??= "Enter today's value of the bond";
+    if (monthsError) next.months = monthsError;
+    setErrors(next);
+    const first = Object.keys(next)[0];
+    requestAnimationFrame(() => document.getElementById(`f-${first}`)?.focus());
+  }
+
+  const text = (key: string, label: string, o: { hint?: string; numeric?: boolean; type?: string; wide?: boolean } = {}) => (
+    <Field id={`f-${key}`} label={label} hint={o.hint} error={errors[key]} className={o.wide ? "sm:col-span-2" : ""}>
+      {(a) => <Input {...a} type={o.type ?? "text"} inputMode={o.numeric ? "decimal" : undefined} autoComplete="off" value={v[key]} onChange={set(key)} />}
+    </Field>
+  );
+  const choice = (key: string, label: string, options: readonly (string | { value: string; label: string })[]) => (
+    <Field id={`f-${key}`} label={label} error={errors[key]}>
+      {(a) => (
+        <Select {...a} value={v[key]} onChange={set(key)}>
+          {options.map((o) => (typeof o === "string" ? <option key={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
+        </Select>
+      )}
+    </Field>
+  );
+
+  const noun = { bank: "bank scheme", mutualFund: "mutual fund", crypto: "crypto holding", insurance: "insurance policy", other: "retirement, gold or shares" }[bucket];
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${holding ? "Edit" : "Add"} ${noun}`} description="No PAN, phone or account numbers. A plain name is enough.">
+      <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
+        {bucket === "bank" && <>
+          {choice("schemeType", "Scheme type", BANK_SCHEME_TYPES)}
+          {text("bankName", "Bank or issuer name")}
+          {text("principal", is("RD") ? "Monthly instalment (₹)" : is("PPF", "SSY", "Savings") ? "Balance on the start date (₹)" : "Amount invested (₹)", { numeric: true })}
+          {text("ratePct", "Interest rate (% a year)", { numeric: true, hint: schemeRate(v.schemeType) })}
+          {text("startDate", is("PPF", "SSY", "Savings") ? "Balance as of" : "Start date", { type: "date" })}
+          {!is("Savings") && text("maturityDate", "Maturity date", { type: "date" })}
+          {is("SGB") && text("bondValue", "Value today (₹)", { numeric: true, hint: "From your demat or the exchange price" })}
+          {!is("PPF", "SSY") && choice("taxSlabPct", "Tax slab", [{ value: "", label: "Use my slab from Assumptions" }, ...TAX_SLABS.map((s) => ({ value: String(s), label: `${s}%` }))])}
+          {is("SGB") && <Checkbox className="sm:col-span-2" label="Allotted to me at the original issue, not bought on the exchange" checked={v.originalSubscriber === "yes"} onChange={(e) => setV((x) => ({ ...x, originalSubscriber: e.target.checked ? "yes" : "" }))} />}
+        </>}
+        {bucket === "mutualFund" && <>
+          {text("schemeName", "Scheme name", { wide: true })}
+          {choice("category", "Category", MF_CATEGORIES)}
+          {text("months", "Held for (months)", { numeric: true })}
+          {text("invested", "Invested amount (₹)", { numeric: true })}
+          {text("currentValue", "Current value (₹)", { numeric: true })}
+          {text("amfiCode", "AMFI code (optional)", { numeric: true })}
+          {text("units", "Units (optional)", { numeric: true, hint: "With a code and units, value follows the daily NAV" })}
+        </>}
+        {bucket === "crypto" && <>
+          {v.coinId
+            ? <Field id="f-symbol" label="Token" className="sm:col-span-2">{(a) => <Input {...a} value={`${v.symbol} (${v.coinId})`} readOnly />}</Field>
+            : choice("symbol", "Token", TOKEN_SYMBOLS)}
+          {text("quantity", "Quantity", { numeric: true })}
+          {text("buyPrice", "Average buy price per token", { numeric: true })}
+          {choice("buyCurrency", "Price currency", ["INR", "USDT"])}
+          {choice("venue", "Held on", CRYPTO_VENUES)}
+          {text("months", "Held for (months)", { numeric: true })}
+        </>}
+        {bucket === "crypto" && !v.coinId && <p className="text-xs text-muted-foreground sm:col-span-2">Other tokens: find them under Explore, then choose Add.</p>}
+        {bucket === "insurance" && <>
+          {text("policyName", "Policy name", { wide: true, hint: "Leave out pure term cover: it protects your family and has no maturity value" })}
+          {choice("policyType", "Policy type", [{ value: POLICY_TYPES[0], label: "Endowment, money-back or whole life" }, { value: POLICY_TYPES[1], label: "ULIP" }])}
+          {text("annualPremium", "Premium a year (₹)", { numeric: true })}
+          {text("premiumYears", "Years of premium in total", { numeric: true })}
+          {text("sumAssured", "Sum assured (₹)", { numeric: true })}
+          {text("startDate", "Policy start date", { type: "date" })}
+          {text("maturityDate", "Maturity date", { type: "date" })}
+          {text("maturityAmount", "Expected maturity amount (₹)", { numeric: true, hint: "From the benefit illustration, bonuses included. For money-back plans, add up all payouts" })}
+          {text("surrenderValue", "Surrender value today (₹)", { numeric: true, hint: "From the insurer. Enter 0 if there is none yet" })}
+        </>}
+        {bucket === "other" && <>
+          {choice("kind", "Kind", OTHER_KINDS)}
+          {text("name", "Name", { hint: "A plain label, such as Gold coins" })}
+          {text("invested", contributes ? "Total put in (₹)" : "Invested amount (₹)", { numeric: true })}
+          {text("currentValue", "Value today (₹)", { numeric: true })}
+          {contributes && text("ratePct", "Yearly return (%)", { numeric: true, hint: v.kind === "EPF" ? `EPF paid ${RATES.epf.rate}% for ${RATES.epf.period}` : "From your NPS statement" })}
+          {text("months", "Held for (months)", { numeric: true })}
+        </>}
+        <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit">Save</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
