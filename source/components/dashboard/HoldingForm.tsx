@@ -120,7 +120,7 @@ export function HoldingForm({ bucket, holding, prefill, today, holdings, setting
 
   const noun = { bank: "bank scheme", mutualFund: "mutual fund", crypto: "crypto holding", insurance: "insurance policy", other: "retirement, gold or shares" }[bucket];
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${holding ? "Edit" : "Add"} ${noun}`} description="No PAN, phone or account numbers. A plain name is enough.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${holding ? "Edit" : "Add"} ${noun}`} description="Saved only in this browser. Leave out PAN, phone and account numbers.">
       <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
         {bucket === "bank" && <>
           {choice("schemeType", "Scheme type", BANK_SCHEME_TYPES)}

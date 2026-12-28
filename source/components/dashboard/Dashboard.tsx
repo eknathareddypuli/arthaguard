@@ -26,6 +26,7 @@ import { Header, type DialogName } from "./Header";
 import { HoldingForm, type Prefill } from "./HoldingForm";
 import { HoldingsManager } from "./HoldingsManager";
 import { MarketStrip } from "./MarketStrip";
+import { PrivacyPage } from "./PrivacyPage";
 import { Report } from "./Report";
 import { RiskChecks } from "./RiskChecks";
 import { SettingsDialog } from "./SettingsDialog";
@@ -45,8 +46,8 @@ function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: 
 
 const hashNow = () => window.location.hash.split("/")[0];
 const VIEWS = [["portfolio", "My portfolio", WalletCards], ["compare", "Compare", Scale], ["explore", "Explore", Compass], ["fit", "Find what fits", Target]] as const;
-type View = (typeof VIEWS)[number][0] | "welcome";
-const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
+type View = (typeof VIEWS)[number][0] | "welcome" | "privacy";
+const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
 
 export function Dashboard() {
   usePrefs(); // redraws every label and amount when language or private mode changes
@@ -91,7 +92,7 @@ export function Dashboard() {
           ))}
         </nav>
       )}
-      <footer className="px-4 py-2 text-center text-xs leading-snug text-muted-foreground">{t("Educational analytics only. Not a SEBI-registered Investment Adviser. Crypto assets are unregulated and subject to 30% VDA tax.")}</footer>
+      <footer className="px-4 py-2 text-center text-xs leading-snug text-muted-foreground">{t("Educational analytics only. Not a SEBI-registered Investment Adviser. Crypto assets are unregulated and subject to 30% VDA tax.")} <a href="#privacy" aria-current={view === "privacy" ? "page" : undefined} className="inline-block font-semibold text-foreground underline underline-offset-2">{t("Privacy")}</a></footer>
     </div>
   );
   const ready = p.portfolio !== null && analysis !== null && p.today !== null;
@@ -109,7 +110,7 @@ export function Dashboard() {
     <>
       <Header
         night={view === "welcome"} status={view === "welcome" ? null : priceText(p.prices, p.priceStatus)} busy={p.priceStatus === "loading"} onRefresh={() => void p.refreshPrices()}
-        onDialog={setDialog} onReport={view !== "welcome" && portfolio.holdings.length ? () => setReport(true) : null} onInstall={install}
+        onDialog={setDialog} onReport={view !== "welcome" && view !== "privacy" && portfolio.holdings.length ? () => setReport(true) : null} onInstall={install}
       >
         {view !== "welcome" && (
           <nav aria-label="Main" className="mx-auto hidden max-w-7xl gap-1 px-4 sm:flex">
@@ -119,7 +120,7 @@ export function Dashboard() {
           </nav>
         )}
       </Header>
-      {view !== "welcome" && <MarketStrip prices={p.prices} />}
+      {view !== "welcome" && view !== "privacy" && <MarketStrip prices={p.prices} />}
 
       {view === "welcome" ? (
         <Home
@@ -127,7 +128,7 @@ export function Dashboard() {
           onOwn={startOwn}
           onSample={() => { if (p.firstVisit) p.keepSample(); else if (!sample) p.loadSample(); window.location.hash = "portfolio"; }}
         />
-      ) : (
+      ) : view === "privacy" ? <PrivacyPage key={address} deleted={address === "#privacy/deleted"} /> : (
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
           <h1 className="sr-only">{t(VIEWS.find(([v]) => v === view)![1])}</h1>
           {!p.saved && <p role="alert" className="rounded-lg bg-amber-100 px-4 py-3 text-amber-950">This browser is blocking storage, so changes will be lost when the page closes. Use Export to keep a copy.</p>}
@@ -184,15 +185,6 @@ export function Dashboard() {
       {dialog === "settings" && <SettingsDialog settings={portfolio.settings} onClose={() => setDialog(null)} onSave={(s) => { p.updateSettings(s); setTrial(null); setDialog(null); }} />}
       <Dialog open={dialog === "words"} onOpenChange={(o) => !o && setDialog(null)} title="Money words" description="Dotted words anywhere on the site open the same meanings.">
         <dl className="divide-y">{Object.entries(GLOSSARY).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => <div key={k} className="py-2.5"><dt className="font-semibold">{k}</dt><dd className="text-sm text-muted-foreground">{v}</dd></div>)}</dl>
-      </Dialog>
-      <Dialog open={dialog === "privacy"} onOpenChange={(o) => !o && setDialog(null)} title={t("Privacy")}>
-        <ul className="list-disc space-y-3 pl-5 marker:text-slate-400">
-          <li>No login. ArthaGuard never asks for a PAN, phone number or account number, and refuses names that look like one.</li>
-          <li>Your holdings are stored in this browser. Clearing site data deletes them.</li>
-          <li>All calculations run in this browser. The site has no server that could receive your holdings.</li>
-          <li>To get prices, this browser asks CoinGecko for your token names and mfapi.in for your AMFI fund codes and any fund you search for. Everyone's browser also asks for Bitcoin, Ethereum, gold (<a className="underline" href="https://xaus.com" target="_blank" rel="noreferrer">xaus.com</a>) and the dollar rate (frankfurter.dev). Amounts are never sent. Like any website, those services see your IP address.</li>
-          <li>Hide amounts replaces your rupee values with dots, for use in public. A report saved while it is on hides them too.</li>
-        </ul>
       </Dialog>
       {report && <Report analysis={full} settings={trial ?? portfolio.settings} today={today} sample={sample} onDone={() => setReport(false)} />}
     </>

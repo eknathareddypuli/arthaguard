@@ -102,7 +102,7 @@ const STEPS = [
 ];
 const QUESTIONS = [
   ["Is this investment advice?", "No. ArthaGuard explains risks and works out numbers. It never tells you what to buy or sell, and it is not a SEBI-registered Investment Adviser. For a decision that matters, speak to one."],
-  ["Where do my holdings go?", "Nowhere. They are saved in this browser and every calculation runs here. If you clear your browser data, they are gone, so export a copy."],
+  ["Where do my holdings go?", "Your amounts stay in this browser, where every calculation runs. Only token names, fund codes and fund searches are sent, to fetch prices. If you clear your browser data, your holdings are gone, so export a copy."],
   ["How fresh are the prices?", "Token and gold prices refresh while the page is open. Fund NAVs come out once a day, so the latest one is from the last working day. Each value shows its own time, and turns amber when it is old."],
   ["Why are bank and LIC rates not live?", "No free live source exists for them. Bank rates are a dated table. For a policy, you type in the figures from your own quote."],
   ["What does it leave out?", "Loans, your income, health costs and the dates of each SIP instalment. The numbers are only as good as what you enter."],
@@ -201,7 +201,7 @@ export function Home({ prices, today, strip, onOwn, onSample }: Props) {
             <div ref={privacy} className="mt-8 grid items-stretch gap-4 md:grid-cols-[1.5fr_12rem_1fr]" style={{ "--from": "-24px" } as React.CSSProperties}>
               <div className="rounded-3xl border-2 border-foreground p-6">
                 <h3 className="font-semibold">Your browser</h3>
-                <ul className="mt-4 grid gap-2 sm:grid-cols-2">{["What you own", "How much", "Your tax slab", "Every result"].map((x) => <li key={x} className="flex items-center gap-2.5 rounded-xl bg-card px-4 py-3 shadow-lift"><Lock aria-hidden className="size-4 text-emerald-700" />{x}</li>)}</ul>
+                <ul className="mt-4 grid gap-2 sm:grid-cols-2">{["Every amount", "Your banks and policies", "Your tax slab", "Every result"].map((x) => <li key={x} className="flex items-center gap-2.5 rounded-xl bg-card px-4 py-3 shadow-lift"><Lock aria-hidden className="size-4 text-emerald-700" />{x}</li>)}</ul>
               </div>
               <div className="flex flex-col justify-center gap-5 text-center text-sm">
                 <p style={sent ? { animation: "send 0.45s ease-out backwards" } : { opacity: 0 }}>Token and fund names<ArrowRight aria-hidden className="mx-auto mt-1 size-6 rotate-90 md:rotate-0" /></p>
@@ -209,12 +209,12 @@ export function Home({ prices, today, strip, onOwn, onSample }: Props) {
               </div>
               <div className="flex flex-col justify-center rounded-3xl border border-dashed border-input p-6"><h3 className="font-semibold">Price services</h3><p className="mt-2 text-muted-foreground">They see which prices were asked for and, like any website, your IP address. They never see an amount.</p></div>
             </div>
+            <p className="mt-6 max-w-[70ch] text-muted-foreground">ArthaGuard never asks for a PAN, phone number or account number. GitHub and Cloudflare deliver this site, so they also see a visitor's IP address. <a href="#privacy" className="font-semibold text-foreground underline underline-offset-4">Read the privacy page</a></p>
           </Section>
 
           <Section title="What we promise">
             <ul className="wide mt-8 grid gap-x-14 gap-y-3 text-2xl sm:grid-cols-2 sm:text-3xl">
-              {["No login.", "No adverts.", "Nothing to sell you.", "No PAN, phone or account number."].map((x) => <li key={x}>{x}</li>)}
-              <li className="sm:col-span-2">We never tell you what to buy.</li>
+              {["No login.", "No adverts.", "Nothing to sell you.", "We never tell you what to buy."].map((x) => <li key={x}>{x}</li>)}
             </ul>
           </Section>
 

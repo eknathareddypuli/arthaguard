@@ -8,7 +8,7 @@ import { LANGS, setPrefs, THEMES, usePrefs, type Lang } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { Mark } from "./icons";
 
-export type DialogName = "settings" | "privacy" | "words";
+export type DialogName = "settings" | "words";
 interface Props {
   /** The home page opens on a night stage, so its header matches. */
   night?: boolean;
@@ -51,7 +51,7 @@ export function Header({ night, status, busy, onRefresh, onDialog, onReport, onI
               <M.Item className={item} onSelect={() => onDialog("settings")}><SlidersHorizontal />{t("Assumptions")}</M.Item>
               <M.Item className={item} onSelect={() => onDialog("words")}><BookOpen />Money words</M.Item>
               <M.Item className={item} onSelect={() => { window.location.hash = "explore/scam"; }}><OctagonAlert />Scam check</M.Item>
-              <M.Item className={item} onSelect={() => onDialog("privacy")}><ShieldCheck />{t("Privacy")}</M.Item>
+              <M.Item className={item} onSelect={() => { window.location.hash = "privacy"; }}><ShieldCheck />{t("Privacy")}</M.Item>
               {onInstall && <M.Item className={item} onSelect={onInstall}><Download />Install app</M.Item>}
               <M.Separator className="my-1.5 h-px bg-border" />
               <M.RadioGroup value={prefs.theme} onValueChange={(v) => setPrefs({ theme: v as (typeof THEMES)[number] })}>

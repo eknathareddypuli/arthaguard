@@ -87,7 +87,7 @@ export function GuidedStart({ today, holdings, settings, prices, onSave, onMore,
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={step === 1 ? "What do you own?" : step === 2 ? `Your ${KINDS.find((k) => k.id === kind)!.label.toLowerCase().replace("epf", "EPF")}` : "Here is what it really earns"} description={step === 1 ? "Pick one to start. You can add the rest later." : step === 2 ? "Rough figures are fine. You can correct them later." : undefined}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={step === 1 ? "What do you own?" : step === 2 ? `Your ${KINDS.find((k) => k.id === kind)!.label.toLowerCase().replace("epf", "EPF")}` : "Here is what it really earns"} description={step === 1 ? "Pick one to start. You can add the rest later." : step === 2 ? "Saved only in this browser. Rough figures are fine." : undefined}>
       <div aria-hidden className="mb-5 flex gap-1.5">{[1, 2, 3].map((s) => <span key={s} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", s <= step ? "bg-primary" : "bg-muted")} />)}</div>
       {step === 1 && (
         <ul className="settle grid grid-cols-2 gap-3 sm:grid-cols-3">
