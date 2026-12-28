@@ -1,6 +1,7 @@
 /** Domain types. Storage-agnostic: the same shapes map 1:1 to db/schema.sql. */
 
-export type BucketId = "bank" | "mutualFund" | "crypto" | "insurance" | "other";
+export const BUCKET_IDS = ["bank", "mutualFund", "crypto", "insurance", "other"] as const;
+export type BucketId = (typeof BUCKET_IDS)[number];
 
 export const BANK_SCHEME_TYPES = ["Savings", "FD", "RD", "PPF", "SGB", "SCSS", "SSY", "NSC", "KVP", "MIS", "Post Office TD", "RBI Bond"] as const;
 export type BankSchemeType = (typeof BANK_SCHEME_TYPES)[number];
@@ -30,8 +31,25 @@ export const TAX_SLABS = [0, 5, 10, 15, 20, 25, 30] as const;
 /** ISO calendar date, YYYY-MM-DD. */
 export type IsoDate = string;
 
-/** Day the figures were last typed in, set on save. Absent on samples and imports. */
-interface Entered { enteredOn?: IsoDate }
+/** Whose money it is. Tax slabs, the ₹1.25L exemption and deposit insurance all apply per person. */
+export const OWNERS = ["Self", "Spouse", "Mother", "Father", "Child"] as const;
+export type Owner = (typeof OWNERS)[number];
+
+export const SECTORS = [
+  "Not set", "Banks and finance", "IT and software", "Oil, gas and power", "Consumer goods", "Healthcare", "Automobiles",
+  "Metals and mining", "Construction and property", "Telecom and media", "Chemicals", "Industrials and defence", "Services and retail", "ETF or index fund",
+] as const;
+export type Sector = (typeof SECTORS)[number];
+
+interface Entered {
+  /** Day the figures were last typed in, set on save. Absent on samples and imports. */
+  enteredOn?: IsoDate;
+  /** Absent means Self. */
+  owner?: Owner;
+}
+
+/** A monthly plan. `countedTo` is the day the invested amount and units were true, so later instalments are not half counted. */
+export interface Sip { monthly: number; endDate: IsoDate | null; countedTo: IsoDate; /** Units bought on each date, when they were worked out from past NAVs. */ lots?: number[] }
 
 export interface BankHolding extends Entered {
   id: string;
@@ -63,8 +81,11 @@ export interface MutualFundHolding extends Entered {
   currentValue: number;
   /** With units, value = units x latest NAV. */
   units: number | null;
-  /** The form asks for months held; storing a date keeps the period correct over time. */
+  /** The form asks for months held; storing a date keeps the period correct over time. For a SIP, the first instalment. */
   purchaseDate: IsoDate;
+  sip?: Sip;
+  /** Units still held from each purchase, read from a fund statement. */
+  lots?: { date: IsoDate; units: number; cost: number }[];
 }
 
 export interface CryptoHolding extends Entered {
@@ -112,6 +133,17 @@ export interface OtherHolding extends Entered {
   /** Physical gold only: with grams, value = grams x purity x the international gold price. */
   grams?: number | null;
   purity?: GoldPurity;
+  /** Shares and ETFs: invested = quantity x buyPrice, value = quantity x lastPrice, both kept in step on save. */
+  quantity?: number;
+  buyPrice?: number;
+  lastPrice?: number;
+  /** Day of lastPrice. */
+  priceOn?: IsoDate;
+  sector?: Sector;
+  /** Shares in the company the person works for. */
+  employer?: boolean;
+  /** The buy date came from an import, where the file had none. */
+  dateGuessed?: boolean;
   purchaseDate: IsoDate;
 }
 
@@ -122,12 +154,44 @@ export interface Settings {
   inflationPct: number;
   /** Adds the 4% health and education cess on top of every tax rate. */
   includeCess: boolean;
+  /** Slabs of other family members. Anyone missing uses taxSlabPct. */
+  slabs?: Partial<Record<Owner, number>>;
 }
+
+export const LOAN_KINDS = ["Home loan", "Car loan", "Personal loan", "Gold loan", "Education loan", "Loan against FD", "Credit card", "Other loan"] as const;
+export type LoanKind = (typeof LOAN_KINDS)[number];
+export interface Loan {
+  id: string; kind: LoanKind; name: string;
+  /** Owed on `asOf`. Rolled forward from there with the rate and EMI. */
+  outstanding: number; asOf: IsoDate; ratePct: number; emi: number; owner?: Owner;
+}
+
+/** costToday is what the goal would cost now; inflation is added from there. */
+export interface Goal { id: string; name: string; date: IsoDate; costToday: number; saved: number }
+
+export interface Snapshot { month: string; on: IsoDate; value: number; invested: number; owed: number; buckets: { bucket: BucketId; value: number; invested: number }[] }
 
 export interface Portfolio {
   version: 1;
   settings: Settings;
   holdings: Holding[];
+  loans?: Loan[];
+  goals?: Goal[];
+  /** Household spending in a normal month, EMIs included. */
+  monthlyExpenses?: number;
+  /** One a month, oldest first. */
+  history?: Snapshot[];
+  /** Growth rates are the visitor's own guesses, after tax. */
+  retirement?: { have: number; save: number; years: number; spend: number; before: number; after: number };
+  cover?: { life: number; years: number };
+  /** Figures for one tax year, named by its first calendar year. */
+  advanceTax?: { year: number; short: number; long: number; crypto: number; other: number; tds: number; paid: number; senior: boolean };
+  /** Where the papers are, by holding or loan id. For the family file. */
+  where?: Record<string, string>;
+  changedOn?: IsoDate;
+  exportedOn?: IsoDate;
+  /** Backup reminder put off until this day. */
+  remindAfter?: IsoDate;
 }
 
 /** daily = from the file a scheduled GitHub job saves beside the site. */

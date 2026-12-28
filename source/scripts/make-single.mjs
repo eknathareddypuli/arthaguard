@@ -2,6 +2,7 @@
 // the few files beside it add installation and offline use.
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import tailwind from "@tailwindcss/postcss";
 import { build } from "esbuild";
 import postcss from "postcss";
@@ -11,10 +12,9 @@ const TITLE = "ArthaGuard: see the risks in your portfolio";
 const DESCRIPTION = "Compare bank schemes, mutual funds and crypto after Indian tax and inflation. Educational analytics, no login.";
 const URL_ = "https://arthaguard.eknathalabs.com/";
 
-const js = (await build({
-  entryPoints: ["scripts/entry.tsx"], bundle: true, minify: true, write: false, format: "iife", target: "es2022",
-  jsx: "automatic", alias: { "@": "." }, define: { "process.env.NODE_ENV": '"production"' }, legalComments: "none",
-})).outputFiles[0].text.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+const shared = { bundle: true, minify: true, jsx: "automatic", alias: { "@": "." }, define: { "process.env.NODE_ENV": '"production"' }, legalComments: "none" };
+const bundle = async (entry) => (await build({ ...shared, entryPoints: [entry], write: false, format: "iife", target: "es2022" })).outputFiles[0].text.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+const js = await bundle("scripts/entry.tsx");
 
 // Latin with its width axis covers the text. The rupee sign sits in another file, so it is cut out into its own.
 const face = (path, range) =>
@@ -25,19 +25,31 @@ const fonts =
 const css = (await postcss([tailwind({ optimize: { minify: true } })]).process(read("app/globals.css"), { from: "app/globals.css" })).css;
 const icon = `data:image/svg+xml;base64,${Buffer.from(read("app/icon.svg")).toString("base64")}`;
 
+const THEME = `<script>try{var t=JSON.parse(localStorage.getItem("arthaguard:prefs:v1")||"{}").theme;document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>`;
+/** Search and share details. WhatsApp and others need a full image address. */
+const about = (title, description, url, image) => `<title>${title}</title>
+<meta name="description" content="${description}">
+<meta name="theme-color" content="#0a1a3c">
+<link rel="canonical" href="${url}">
+<meta property="og:site_name" content="ArthaGuard">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${url}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_IN">
+<meta property="og:image" content="${URL_}${image}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${title}">
+<meta name="twitter:card" content="summary_large_image">`;
+
 const html = `<!doctype html>
 <html lang="en-IN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${TITLE}</title>
-<meta name="description" content="${DESCRIPTION}">
-<meta name="theme-color" content="#0f172a">
-<link rel="canonical" href="${URL_}">
-<meta property="og:title" content="${TITLE}">
-<meta property="og:description" content="${DESCRIPTION}">
-<meta property="og:url" content="${URL_}">
-<meta property="og:type" content="website">
+${about(TITLE, DESCRIPTION, URL_, "share.jpg")}
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/svg+xml" href="${icon}">
@@ -47,7 +59,7 @@ const html = `<!doctype html>
 <script type="application/json" id="arthaguard-rates">
 ${read("lib/rates.json").trim()}
 </script>
-<script>try{var t=JSON.parse(localStorage.getItem("arthaguard:prefs:v1")||"{}").theme;document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){}</script>
+${THEME}
 <style>${fonts}${css}</style>
 </head>
 <body>
@@ -59,9 +71,46 @@ ${read("lib/rates.json").trim()}
 rmSync("site", { recursive: true, force: true });
 mkdirSync("site");
 writeFileSync("site/index.html", html);
-const version = createHash("sha256").update(html).digest("hex").slice(0, 12);
+
+// Pages of their own. Their text is written into the HTML here; the script then takes over.
+rmSync(".build", { recursive: true, force: true });
+await build({ ...shared, minify: false, entryPoints: ["scripts/page-html.tsx"], outfile: ".build/pages.mjs", platform: "node", format: "esm", banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' } });
+const { pages } = await import(pathToFileURL(".build/pages.mjs").href);
+rmSync(".build", { recursive: true, force: true });
+const pageJs = await bundle("scripts/page-entry.tsx");
+const written = pages.map((p) => {
+  const out = `<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${about(`${p.title} | ArthaGuard`, p.description, `${URL_}${p.slug}/`, `share-${p.slug}.jpg`)}
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="icon" type="image/svg+xml" href="${icon}">
+${THEME}
+<style>${fonts}${css}</style>
+</head>
+<body>
+<div id="app" data-page="${p.slug}" class="screen flex min-h-dvh flex-col">${p.body}</div>
+<script>${pageJs}</script>
+</body>
+</html>
+`;
+  mkdirSync(`site/${p.slug}`);
+  writeFileSync(`site/${p.slug}/index.html`, out);
+  return out;
+});
+const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+writeFileSync("site/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["", ...pages.map((p) => `${p.slug}/`)].map((u) => `  <url><loc>${URL_}${u}</loc><lastmod>${day}</lastmod></url>`).join("\n")}\n</urlset>\n`);
+writeFileSync("site/robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${URL_}sitemap.xml\n`);
+const version = createHash("sha256").update(html + written.join("")).digest("hex").slice(0, 12);
 writeFileSync("site/sw.js", read("scripts/sw.js").replace("__VERSION__", version));
-for (const f of ["manifest.webmanifest", "icon-192.png", "icon-512.png"]) copyFileSync(`scripts/${f}`, `site/${f}`);
+for (const f of ["manifest.webmanifest", "icon-192.png", "icon-512.png", "share.jpg", ...pages.map((p) => `share-${p.slug}.jpg`)]) copyFileSync(`scripts/${f}`, `site/${f}`);
+// The PDF reader for fund statements. The page asks for it only when somebody opens one.
+mkdirSync("site/pdf");
+copyFileSync("node_modules/pdfjs-dist/legacy/build/pdf.min.mjs", "site/pdf/pdf.js");
+copyFileSync("node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs", "site/pdf/pdf.worker.js");
+copyFileSync("node_modules/pdfjs-dist/LICENSE", "site/pdf/LICENSE.txt");
 mkdirSync("site/data");
 copyFileSync("data/latest.json", "site/data/latest.json");
 mkdirSync("site/.github/workflows", { recursive: true });

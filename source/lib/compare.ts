@@ -1,6 +1,6 @@
 /** Side-by-side maths: leaving a holding for something else, and the same money in other places. */
 import { addMonths, monthsBetween, yearsBetween } from "./dates";
-import { effectiveTaxPct, otherTaxPct, policyReturns, realReturnPct } from "./mathEngine";
+import { effectiveTaxPct, fundLots, otherTaxPct, policyReturns, realReturnPct, sameOwner, settingsFor } from "./mathEngine";
 import { TAX_RULES } from "./taxRules";
 import type { Holding, HoldingValuation, InsuranceHolding, IsoDate, Settings } from "./types";
 
@@ -16,7 +16,8 @@ export interface ExitFacts {
   stayPct: number | null;
 }
 
-export function exitFacts(h: Holding, v: HoldingValuation, all: readonly Holding[], s: Settings, today: IsoDate): ExitFacts {
+export function exitFacts(h: Holding, v: HoldingValuation, all: readonly Holding[], settings: Settings, today: IsoDate): ExitFacts {
+  const s = settingsFor(settings, h);
   const base = { tax: v.taxIfRealised, costPct: 0, blocked: null, note: "", stayPct: null };
   if (h.bucket === "bank") {
     const held = yearsBetween(h.startDate, today);
@@ -40,12 +41,14 @@ export function exitFacts(h: Holding, v: HoldingValuation, all: readonly Holding
     }
   }
   if (h.bucket === "mutualFund") {
-    const early = monthsBetween(h.purchaseDate, today) < TAX_RULES.equity.typicalExitLoadMonths && h.category !== "Debt";
-    return { ...base, costPct: early ? 1 : 0, note: early ? "Many equity funds charge about 1% in the first year. The scheme document has the exact figure." : "Some of this tax would be due later in any case." };
+    // A SIP pays the load only on instalments from the last year.
+    const recent = h.category === "Debt" ? 0 : fundLots(h, v.value, today).filter((l) => monthsBetween(l.date, today) < TAX_RULES.equity.typicalExitLoadMonths).reduce((t, l) => t + l.value, 0);
+    const early = recent > 0 && v.value > 0;
+    return { ...base, costPct: early ? Math.round((recent / v.value) * 100) / 100 : 0, note: early ? "Many equity funds charge about 1% in the first year. The scheme document has the exact figure." : "Some of this tax would be due later in any case." };
   }
   if (h.bucket === "crypto") return { ...base, note: "Exchanges also withhold 1% TDS, which can be claimed back in the tax return." };
   if (h.bucket === "insurance") {
-    const policies = all.filter((x): x is InsuranceHolding => x.bucket === "insurance");
+    const policies = sameOwner(all, h).filter((x): x is InsuranceHolding => x.bucket === "insurance");
     return { ...base, stayPct: policyReturns(h, policies, s, today).fromHerePct, note: "The surrender value already includes the insurer's deduction. Leaving also ends the life cover, and any future premiums would be freed up." };
   }
   if (h.kind === "EPF") return { ...base, tax: 0, stayPct: h.ratePct, blocked: "EPF can be closed only after leaving work or at retirement." };

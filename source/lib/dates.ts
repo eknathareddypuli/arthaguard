@@ -37,4 +37,5 @@ export function weekdaysAfter(from: IsoDate, to: IsoDate): number {
 }
 export const addDays = (d: IsoDate, n: number): IsoDate => new Date(utc(d) + n * DAY).toISOString().slice(0, 10);
 
+export const maxDate = (a: IsoDate, b: IsoDate) => (a > b ? a : b);
 export const minDate = (a: IsoDate, b: IsoDate) => (a < b ? a : b);

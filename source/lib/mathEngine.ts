@@ -18,6 +18,7 @@ import type {
   MfCategory,
   MutualFundHolding,
   OtherHolding,
+  Owner,
   Portfolio,
   PortfolioAnalysis,
   PortfolioMetrics,
@@ -67,6 +68,16 @@ export function irrPct(flows: readonly CashFlow[]): number | null {
   }
   return ((lo + hi) / 2) * 100;
 }
+
+/* ---------- family ---------- */
+
+export const ownerOf = (h: { owner?: Owner }): Owner => h.owner ?? "Self";
+/** The same settings, with that person's own tax slab. */
+export const settingsFor = (s: Settings, h: { owner?: Owner }): Settings => {
+  const slab = s.slabs?.[ownerOf(h)];
+  return slab === undefined || ownerOf(h) === "Self" ? s : { ...s, taxSlabPct: slab };
+};
+export const sameOwner = <T extends { owner?: Owner }>(xs: readonly T[], h: { owner?: Owner }) => xs.filter((x) => ownerOf(x) === ownerOf(h));
 
 /* ---------- bank and government schemes ---------- */
 
@@ -216,6 +227,72 @@ export function fundTaxClass(category: MfCategory, purchaseDate: IsoDate, today:
   return heldOver(TAX_RULES.nonEquity.longTermMonths) ? "nonEquityLong" : "slab";
 }
 
+/** Instalment dates already counted in the invested amount. */
+export function instalments(h: Pick<MutualFundHolding, "purchaseDate" | "sip">, today: IsoDate): IsoDate[] {
+  if (!h.sip) return [h.purchaseDate];
+  const end = minDate(today, minDate(h.sip.countedTo, h.sip.endDate ?? h.sip.countedTo));
+  const out: IsoDate[] = [];
+  for (let i = 0; i < 720; i++) { const d = addMonths(h.purchaseDate, i); if (d > end) break; out.push(d); }
+  return out;
+}
+/** Instalments that have probably gone out since the holding was last updated. */
+export function instalmentsSince(h: MutualFundHolding, today: IsoDate): number {
+  if (!h.sip) return 0;
+  const { countedTo } = h.sip;
+  return instalments({ purchaseDate: h.purchaseDate, sip: { ...h.sip, countedTo: today } }, today).filter((d) => d > countedTo).length;
+}
+
+export interface Lot { date: IsoDate; invested: number; value: number }
+
+/**
+ * One lot per purchase date. For a SIP, today's value is shared out as if every instalment grew at the same
+ * yearly rate, so the total is exact and the split between short and long term is an estimate. Units worked out
+ * from past NAVs make the split exact.
+ */
+export function fundLots(h: MutualFundHolding, value: number, today: IsoDate): Lot[] {
+  if (h.lots?.length) {
+    const units = sum(h.lots, (l) => l.units);
+    return h.lots.map((l) => ({ date: l.date, invested: l.cost, value: (value * l.units) / units }));
+  }
+  const dates = instalments(h, today);
+  if (!h.sip || dates.length === 0) return [{ date: h.purchaseDate, invested: h.invested, value }];
+  const each = h.invested / dates.length;
+  const known = h.sip.lots;
+  if (known && known.length === dates.length) {
+    const units = sum(known, (u) => u);
+    return dates.map((date, i) => ({ date, invested: each, value: (value * known[i]) / units }));
+  }
+  const rate = sipReturnPct(dates, each, value, today);
+  const grown = dates.map((d) => (rate === null ? 1 : Math.pow(1 + rate / 100, yearsBetween(d, today))));
+  const total = sum(grown, (g) => g);
+  return dates.map((date, i) => ({ date, invested: each, value: total > 0 ? (value * grown[i]) / total : value / dates.length }));
+}
+
+/** Yearly return on purchases of any size and date (XIRR). */
+export function lotsReturnPct(lots: readonly Pick<Lot, "date" | "invested">[], value: number, today: IsoDate): number | null {
+  const first = lots.reduce((d, l) => minDate(d, l.date), today);
+  return irrPct([...lots.map((l) => ({ years: yearsBetween(first, l.date), amount: -l.invested })), { years: yearsBetween(first, today), amount: value }]);
+}
+
+/** Yearly return on dated instalments (XIRR). */
+export function sipReturnPct(dates: readonly IsoDate[], each: number, value: number, today: IsoDate): number | null {
+  const first = dates[0];
+  return irrPct([...dates.map((d) => ({ years: yearsBetween(first, d), amount: -each })), { years: yearsBetween(first, today), amount: value }]);
+}
+
+/** Tax if the whole fund were sold today, worked out lot by lot. */
+export function fundTax(h: MutualFundHolding, value: number, settings: Settings, today: IsoDate, ltcgTaxableShare: number): number {
+  const rates = {
+    equityShort: TAX_RULES.equity.shortTermPct,
+    equityLong: TAX_RULES.equity.longTermPct * ltcgTaxableShare,
+    slab: settings.taxSlabPct,
+    nonEquityLong: TAX_RULES.nonEquity.longTermPct,
+  };
+  const gains = { equityShort: 0, equityLong: 0, slab: 0, nonEquityLong: 0 };
+  for (const l of fundLots(h, value, today)) gains[fundTaxClass(h.category, l.date, today)] += l.value - l.invested;
+  return sum(Object.keys(gains) as FundTaxClass[], (k) => (Math.max(0, gains[k]) * effectiveTaxPct(rates[k], settings.includeCess)) / 100);
+}
+
 export function fundValue(h: MutualFundHolding, prices: PriceBook) {
   const quote = h.amfiCode ? prices.nav[h.amfiCode] : undefined;
   if (h.units && quote?.price) return { value: h.units * quote.price, valuedBy: quote.source };
@@ -226,21 +303,24 @@ function valueFund(
   h: MutualFundHolding, settings: Settings, today: IsoDate, prices: PriceBook, ltcgTaxableShare: number,
 ): Draft {
   const { value, valuedBy } = fundValue(h, prices);
-  const gain = Math.max(0, value - h.invested);
   const taxClass = fundTaxClass(h.category, h.purchaseDate, today);
-  const rate = {
-    equityShort: TAX_RULES.equity.shortTermPct,
-    equityLong: TAX_RULES.equity.longTermPct * ltcgTaxableShare,
-    slab: settings.taxSlabPct,
-    nonEquityLong: TAX_RULES.nonEquity.longTermPct,
-  }[taxClass];
-  const tax = (gain * effectiveTaxPct(rate, settings.includeCess)) / 100;
-  const pre = periodReturn(h.invested, value, h.purchaseDate, today);
-  const post = periodReturn(h.invested, value - tax, h.purchaseDate, today);
+  const tax = fundTax(h, value, settings, today, ltcgTaxableShare);
+  const lots = fundLots(h, value, today);
+  const grow = (end: number) => {
+    const plain = periodReturn(h.invested, end, h.purchaseDate, today);
+    if (lots.length < 2 || !plain.annualised) return plain;
+    return { pct: lotsReturnPct(lots, end, today) ?? -100, annualised: true };
+  };
+  const pre = grow(value);
+  const post = grow(value - tax);
 
   const notes: string[] = [];
   const equity = isEquityTaxed(h.category);
-  if (taxClass === "equityShort") {
+  if (h.sip || lots.length > 1) {
+    const long = lots.filter((l) => ["equityLong", "nonEquityLong"].includes(fundTaxClass(h.category, l.date, today))).length;
+    notes.push(`${lots.length} ${h.sip ? "instalment" : "purchase"}${lots.length === 1 ? "" : "s"} counted, each taxed on its own date. ${long} ${long === 1 ? "is" : "are"} long-term so far.`);
+    if (h.sip && h.sip.lots?.length !== lots.length) notes.push("The split between instalments assumes steady growth, so the tax is an estimate.");
+  } else if (taxClass === "equityShort") {
     const left = Math.max(1, TAX_RULES.equity.longTermMonths - monthsBetween(h.purchaseDate, today));
     notes.push(`Short-term window: gains taxed at 20%. Long-term treatment starts after about ${left} more month${left === 1 ? "" : "s"}.`);
     notes.push("Inside the first 12 months, when many equity funds charge an exit load. The scheme document has the exact terms.");
@@ -407,8 +487,10 @@ const OTHER_FACTS: Record<OtherHolding["kind"], Pick<Draft, "liquidity" | "liqui
   NPS: { liquidity: "locked", liquidityLabel: "Locked for 15 years or till 60", protection: "PFRDA regulated, not insured", risk: "Moderate", note: "60% of the final amount is tax-free. The rest, whether taken as cash or pension, is taxed at slab and is not deducted here." },
   Gold: { liquidity: "t2", liquidityLabel: "Days, at the jeweller's price", protection: "None; purity and storage are your risk", risk: "Moderate", note: "Taxed at slab up to 24 months, then 12.5%. Making charges are usually lost on sale." },
   "Gold ETF or fund": { liquidity: "t2", liquidityLabel: "T+1 to T+3", protection: "SEBI regulated, not insured", risk: "Moderate", note: "Taxed at slab at first, then 12.5%. The 12-month line used here is for ETFs; gold funds need 24 months." },
-  "Shares and equity ETFs": { liquidity: "t2", liquidityLabel: "T+1", protection: "SEBI regulated, not insured", risk: "Very High", note: "20% on gains up to 12 months, then 12.5% above the shared ₹1.25L yearly limit." },
+  "Shares and equity ETFs": { liquidity: "t2", liquidityLabel: "T+1", protection: "SEBI regulated, not insured", risk: "Very High", note: "20% on gains up to 12 months, then 12.5% above the ₹1.25L yearly limit shared with equity funds." },
 };
+
+export const isLongTerm = (h: OtherHolding, today: IsoDate) => addMonths(h.purchaseDate, TAX_RULES.equity.longTermMonths) < today;
 
 function valueOther(o: OtherHolding, settings: Settings, today: IsoDate, taxableShare: number, prices: PriceBook): Draft {
   const live = goldValue(o, prices);
@@ -420,7 +502,7 @@ function valueOther(o: OtherHolding, settings: Settings, today: IsoDate, taxable
   return {
     id: h.id, bucket: "other", label: h.name, subType: h.kind, invested: h.invested, value: h.currentValue,
     preTaxPct: pre.pct, postTaxPct: post.pct, annualised: pre.annualised, taxIfRealised: tax,
-    ...facts, notes: live === null ? [note] : [note, "Follows the international gold price. Indian shops charge more, because of duty and GST, and pay less when they take it back."],
+    ...facts, notes: live === null ? [...(o.dateGuessed ? ["The buy date is a rough one, so the yearly return and tax are estimates."] : []), note] : [note, "Follows the international gold price. Indian shops charge more, because of duty and GST, and pay less when they take it back."],
     valuedBy: live === null ? "entered" : prices.gold!.source,
   };
 }
@@ -460,11 +542,10 @@ const weighted = <T extends { value: number }>(xs: readonly T[], f: (x: T) => nu
 
 /** Share of long-term equity gains left taxable after the yearly ₹1.25L exemption. */
 export function ltcgTaxableShare(funds: readonly MutualFundHolding[], prices: PriceBook, today: IsoDate, others: readonly OtherHolding[] = []): number {
-  const gains = sum(funds, (f) =>
-    fundTaxClass(f.category, f.purchaseDate, today) === "equityLong"
-      ? Math.max(0, fundValue(f, prices).value - f.invested)
-      : 0,
-  ) + sum(others, (o) =>
+  const gains = sum(funds, (f) => Math.max(0, sum(
+    fundLots(f, fundValue(f, prices).value, today).filter((l) => fundTaxClass(f.category, l.date, today) === "equityLong"),
+    (l) => l.value - l.invested,
+  ))) + sum(others, (o) =>
     o.kind === "Shares and equity ETFs" && addMonths(o.purchaseDate, TAX_RULES.equity.longTermMonths) < today
       ? Math.max(0, o.currentValue - o.invested)
       : 0,
@@ -476,14 +557,14 @@ export function ltcgTaxableShare(funds: readonly MutualFundHolding[], prices: Pr
 export function uninsuredDeposits(holdings: readonly BankHolding[], today: IsoDate): number {
   return sum([...depositsByBank(holdings, today).values()], (v) => Math.max(0, v - TAX_RULES.dicgcLimitInr));
 }
-export const bankKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+export const bankKey = (h: Pick<BankHolding, "bankName" | "owner">) => `${ownerOf(h)}|${h.bankName.trim().toLowerCase().replace(/\s+/g, " ")}`;
 
 /** Insured kinds of deposit, interest included, added up for each bank. */
 export function depositsByBank(holdings: readonly BankHolding[], today: IsoDate): Map<string, number> {
   const perBank = new Map<string, number>();
   for (const h of holdings) {
     if (!DICGC_SCHEMES.has(h.schemeType)) continue;
-    const key = bankKey(h.bankName);
+    const key = bankKey(h);
     perBank.set(key, (perBank.get(key) ?? 0) + bankAccrual(h, today).value);
   }
   return perBank;
@@ -544,15 +625,21 @@ export function analyzePortfolio(p: Portfolio, prices: PriceBook, today: IsoDate
   const funds = p.holdings.filter((h): h is MutualFundHolding => h.bucket === "mutualFund");
   const policies = p.holdings.filter((h): h is InsuranceHolding => h.bucket === "insurance");
   const others = p.holdings.filter((h): h is OtherHolding => h.bucket === "other");
-  const share = ltcgTaxableShare(funds, prices, today, others);
+  const shares = new Map<Owner, number>();
+  const shareOf = (h: Holding) => {
+    const o = ownerOf(h);
+    if (!shares.has(o)) shares.set(o, ltcgTaxableShare(sameOwner(funds, h), prices, today, sameOwner(others, h)));
+    return shares.get(o)!;
+  };
 
-  const drafts: Draft[] = p.holdings.map((h) =>
-    h.bucket === "bank" ? valueBank(h, settings, today)
-      : h.bucket === "mutualFund" ? valueFund(h, settings, today, prices, share)
-        : h.bucket === "crypto" ? valueCrypto(h, settings, today, prices)
-          : h.bucket === "insurance" ? valueInsurance(h, policies, settings, today)
-            : valueOther(h, settings, today, share, prices),
-  );
+  const drafts: Draft[] = p.holdings.map((h) => {
+    const own = settingsFor(settings, h);
+    return h.bucket === "bank" ? valueBank(h, own, today)
+      : h.bucket === "mutualFund" ? valueFund(h, own, today, prices, shareOf(h))
+        : h.bucket === "crypto" ? valueCrypto(h, own, today, prices)
+          : h.bucket === "insurance" ? valueInsurance(h, sameOwner(policies, h), own, today)
+            : valueOther(h, own, today, shareOf(h), prices);
+  });
   const total = sum(drafts, (d) => d.value);
   const holdings: HoldingValuation[] = drafts.map((d, i) => ({
     ...d,
@@ -589,9 +676,9 @@ export function analyzePortfolio(p: Portfolio, prices: PriceBook, today: IsoDate
   const cryptoValue = sum(crypto, (h) => h.value);
   const equityIds = new Map(funds.filter((f) => isEquityTaxed(f.category)).map((f) => [f.id, f]));
   const equity = holdings.filter((h) => equityIds.has(h.id));
-  const equityShort = equity.filter((h) => {
+  const equityShort = sum(equity, (h) => {
     const f = equityIds.get(h.id)!;
-    return fundTaxClass(f.category, f.purchaseDate, today) === "equityShort";
+    return sum(fundLots(f, h.value, today).filter((l) => fundTaxClass(f.category, l.date, today) === "equityShort"), (l) => l.value);
   });
   const postTax = weighted(holdings, (h) => h.postTaxPct);
 
@@ -613,7 +700,7 @@ export function analyzePortfolio(p: Portfolio, prices: PriceBook, today: IsoDate
     fdPostTaxRealReturn: fdPost === null ? null : realReturnPct(fdPost, settings.inflationPct),
     uninsuredDepositsInr: uninsuredDeposits(banks, today),
     overlappingFundCount: overlappingFunds(funds),
-    equityShortTermPct: pctOf(sum(equityShort, (h) => h.value), sum(equity, (h) => h.value)),
+    equityShortTermPct: pctOf(equityShort, sum(equity, (h) => h.value)),
     cryptoUnrealisedGainInr: sum(crypto, (h) => Math.max(0, h.value - h.invested)),
     cryptoUnrealisedLossInr: sum(crypto, (h) => Math.max(0, h.invested - h.value)),
     cryptoTaxIfSoldInr: sum(crypto, (h) => h.taxIfRealised),

@@ -1,6 +1,7 @@
 /** How old each value is, in words, and when that is old enough for a caution. */
 import { daysBetween, todayInIndia, weekdaysAfter } from "./dates";
 import { quoteFor } from "./mathEngine";
+import { isShare, SHARE_LIMITS } from "./shares";
 import type { Holding, HoldingValuation, PriceBook, PriceQuote } from "./types";
 
 export type PriceKind = "nav" | "crypto" | "gold" | "fx";
@@ -40,6 +41,7 @@ export function holdingTag(h: Holding, v: HoldingValuation, prices: PriceBook, n
   const q = quoteFor(h, prices);
   if (h.bucket === "crypto" && !q?.price) return { text: "No price, shown at cost", old: true };
   if (q && v.valuedBy !== "entered") return quoteTag(q, h.bucket === "mutualFund" ? "nav" : h.bucket === "crypto" ? "crypto" : "gold", now);
+  if (isShare(h) && h.priceOn) return { text: `Price you entered, ${day(h.priceOn)}`, old: daysBetween(h.priceOn, todayInIndia(now)) > SHARE_LIMITS.priceOldDays };
   if (!h.enteredOn) return { text: "Entered by you", old: false };
   return { text: `Entered by you, ${day(h.enteredOn)}`, old: daysBetween(h.enteredOn, todayInIndia(now)) > ENTERED_OLD_DAYS };
 }

@@ -53,7 +53,7 @@ export function timeline(holdings: readonly Holding[], values: readonly HoldingV
     const base = { id: h.id, bucket: h.bucket, label: v.label, value: v.value };
     if (v.liquidity !== "locked") {
       reachable += v.value;
-      if (h.bucket === "mutualFund" && isEquityTaxed(h.category) && monthsBetween(h.purchaseDate, today) < TAX_RULES.equity.longTermMonths) {
+      if (h.bucket === "mutualFund" && !h.sip && !((h.lots?.length ?? 0) > 1) && isEquityTaxed(h.category) && monthsBetween(h.purchaseDate, today) < TAX_RULES.equity.longTermMonths) {
         events.push({ ...base, date: addMonths(h.purchaseDate, TAX_RULES.equity.longTermMonths), what: "long-term tax rate starts after this date", kind: "tax" });
       }
     } else if ("maturityDate" in h && h.maturityDate) events.push({ ...base, date: h.maturityDate, what: h.bucket === "insurance" ? "policy matures" : `${v.subType} matures`, kind: "free" });

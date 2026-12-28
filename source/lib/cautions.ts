@@ -8,8 +8,9 @@ import { addMonths, daysBetween, yearsBetween } from "./dates";
 import { formatDate, formatInr, formatPct, shortInr } from "./format";
 import { holdingTag } from "./freshness";
 import type { Coin, FundStats } from "./marketData";
-import { analyzePortfolio, bankKey, cryptoAmounts, depositsByBank, fundTaxClass, isEquityTaxed, overlapGroup, policyReturns, premiumsPaid, quoteFor } from "./mathEngine";
+import { analyzePortfolio, bankKey, cryptoAmounts, depositsByBank, fundTaxClass, instalmentsSince, isEquityTaxed, overlapGroup, ownerOf, policyReturns, premiumsPaid, quoteFor, sameOwner, settingsFor } from "./mathEngine";
 import { RATES, typicalFdRate } from "./rates";
+import { companyPct, isCompany, isShare, sectorFlagged, sectorMix, SHARE_LIMITS } from "./shares";
 import { RISK_THRESHOLDS, TAX_RULES } from "./taxRules";
 import type { BankHolding, Holding, HoldingValuation, InsuranceHolding, IsoDate, MfCategory, MutualFundHolding, PortfolioAnalysis, PriceBook, RiskRating, Settings, Severity } from "./types";
 
@@ -25,12 +26,15 @@ const SHARP_MOVE_PCT = 10;
 const SOON_DAYS = 30;
 const TAX_SOON_DAYS = 45;
 const s = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** "Your", or "Spouse's". */
+const whose = (h: Holding) => (ownerOf(h) === "Self" ? "Your" : `${ownerOf(h)}'s`);
 const banksIn = (hs: readonly Holding[]) => hs.filter((h): h is BankHolding => h.bucket === "bank");
 
 export interface Context { holdings: readonly Holding[]; analysis: PortfolioAnalysis; settings: Settings; prices: PriceBook; today: IsoDate; now?: Date }
 
 /** First day the long-term rate applies to an equity fund still in its first year. */
 export function longTermFrom(h: MutualFundHolding, today: IsoDate): IsoDate | null {
+  if (h.sip || (h.lots?.length ?? 0) > 1) return null; // each instalment has a date of its own
   return fundTaxClass(h.category, h.purchaseDate, today) === "equityShort" ? addMonths(h.purchaseDate, TAX_RULES.equity.longTermMonths) : null;
 }
 
@@ -41,19 +45,20 @@ function rateCaution(rate: number, years: number): Caution | null {
 }
 
 export function holdingCautions(h: Holding, v: HoldingValuation, x: Context): Caution[] {
-  const { holdings, settings, prices, today } = x;
+  const { holdings, prices, today } = x;
+  const settings = settingsFor(x.settings, h);
   const out: (Caution | null)[] = [];
   const exit = exitFacts(h, v, holdings, settings, today);
   const exitCost = exit.tax + (v.value * exit.costPct) / 100;
 
   if (v.weightPct > RISK_THRESHOLDS.singleAssetConcentrationPct && holdings.length > 1) out.push(c("size", v.weightPct > 50 ? "high" : "medium", `This one holding is ${formatPct(v.weightPct)} of everything you listed. The caution line is ${RISK_THRESHOLDS.singleAssetConcentrationPct}%.`));
   const tag = holdingTag(h, v, prices, x.now);
-  if (tag.old) out.push(c("oldPrice", "medium", v.valuedBy === "entered" ? "You typed this value more than 90 days ago, so the totals may be out of date." : v.valuedBy === "unavailable" ? "No price was found, so this is counted at what you paid." : `${tag.text}. The totals use it until a newer one arrives.`));
+  if (tag.old) out.push(c("oldPrice", "medium", isShare(h) ? `You entered this price more than ${SHARE_LIMITS.priceOldDays} days ago, so the totals may be out of date.` : v.valuedBy === "entered" ? "You typed this value more than 90 days ago, so the totals may be out of date." : v.valuedBy === "unavailable" ? "No price was found, so this is counted at what you paid." : `${tag.text}. The totals use it until a newer one arrives.`));
 
   if (h.bucket === "bank") {
-    const total = depositsByBank(banksIn(holdings), today).get(bankKey(h.bankName)) ?? 0;
+    const total = depositsByBank(banksIn(holdings), today).get(bankKey(h)) ?? 0;
     const insured = h.schemeType === "FD" || h.schemeType === "RD" || h.schemeType === "Savings";
-    if (insured && total > TAX_RULES.dicgcLimitInr) out.push(c("uninsured", "medium", `Your deposits at ${h.bankName} add up to ${formatInr(total)}. ${formatInr(total - TAX_RULES.dicgcLimitInr)} is above the ₹5L insured limit.`));
+    if (insured && total > TAX_RULES.dicgcLimitInr) out.push(c("uninsured", "medium", `${whose(h)} deposits at ${h.bankName} add up to ${formatInr(total)}. ${formatInr(total - TAX_RULES.dicgcLimitInr)} is above the ₹5L insured limit.`));
     const left = h.maturityDate ? daysBetween(today, h.maturityDate) : null;
     if (left !== null && left <= 0) out.push(c("matured", "medium", "This has matured. Money left in a matured deposit usually earns much less."));
     else if (left !== null && left <= SOON_DAYS) out.push(c("maturing", "medium", `Matures in ${s(left, "day")}. Some banks renew it on their own unless told otherwise.`));
@@ -63,6 +68,8 @@ export function holdingCautions(h: Holding, v: HoldingValuation, x: Context): Ca
   }
 
   if (h.bucket === "mutualFund") {
+    const missed = instalmentsSince(h, today);
+    if (missed) out.push(c("sipUpdate", "medium", `${s(missed, "instalment")} may have gone out since you last updated this. Edit it and save to count ${missed === 1 ? "it" : "them"}.`));
     const long = longTermFrom(h, today);
     if (long && daysBetween(today, long) <= TAX_SOON_DAYS) out.push(c("taxDate", "medium", `The lower long-term tax rate starts after ${formatDate(long)}, ${s(Math.max(0, daysBetween(today, long)), "day")} from now.`));
     if ((long || exit.costPct > 0) && exitCost > 0) out.push(c("exit", "low", `Leaving today could cost about ${formatInr(exitCost)} in tax and exit load.`));
@@ -79,7 +86,7 @@ export function holdingCautions(h: Holding, v: HoldingValuation, x: Context): Ca
   }
 
   if (h.bucket === "insurance" && h.maturityDate > today) {
-    const r = policyReturns(h, holdings.filter((o): o is InsuranceHolding => o.bucket === "insurance"), settings, today);
+    const r = policyReturns(h, sameOwner(holdings, h).filter((o): o is InsuranceHolding => o.bucket === "insurance"), settings, today);
     if (r.wholePostTaxPct < settings.inflationPct) out.push(c("inflation", "medium", `Kept to maturity it earns ${formatPct(r.wholePostTaxPct)} a year, below your ${formatPct(settings.inflationPct)} inflation. Its life cover is not counted in that.`));
     if (r.reason) out.push(c("taxable", "medium", `The payout looks taxable, because ${r.reason}.`));
     const paid = premiumsPaid(h, today) * h.annualPremium;
@@ -88,7 +95,21 @@ export function holdingCautions(h: Holding, v: HoldingValuation, x: Context): Ca
 
   if (h.bucket === "other") {
     if (h.kind === "Gold" && !h.grams) out.push(c("grams", "low", "This value stays as you typed it. With the weight in grams it follows the gold price."));
-    if (h.kind === "Shares and equity ETFs") out.push(c("manual", "low", "Share prices are not live here, so this value stays as you typed it."));
+    if (h.kind === "Shares and equity ETFs" && !isShare(h)) out.push(c("manual", "low", "Share prices are not live here. Enter each share separately to see company and sector cautions."));
+    if (isCompany(h)) {
+      const pct = companyPct(h, holdings, x.analysis.holdings);
+      if (pct > SHARE_LIMITS.companyPct && holdings.length > 1) out.push(c("company", "high", `This one company is ${formatPct(pct)} of everything you listed. The caution line is ${SHARE_LIMITS.companyPct}%.`));
+      const row = sectorMix(holdings, x.analysis.holdings).rows.find((r) => r.sector === h.sector);
+      if (row && sectorFlagged(row) && holdings.filter(isShare).length > 1) out.push(c("sector", "medium", `${row.sector} is ${formatPct(row.pct)} of your shares. The caution line is ${SHARE_LIMITS.sectorPct}%.`));
+      if (h.employer) out.push(c("employer", "medium", "Your salary and this saving depend on the same company."));
+      if (holdings.some((o) => o.bucket === "mutualFund" && overlapGroup(o.category) === "large-company")) out.push(c("overlap", "low", "Your large-company funds may already hold this share."));
+      if (h.dateGuessed) out.push(c("dateGuess", "low", "The buy date came from the import, not from your broker's file. Correct it for the right tax."));
+    }
+    if (isShare(h)) {
+      const long = addMonths(h.purchaseDate, TAX_RULES.equity.longTermMonths);
+      const left = daysBetween(today, long);
+      if (!h.dateGuessed && left >= 0 && left <= TAX_SOON_DAYS) out.push(c("taxDate", "medium", `The lower long-term tax rate starts after ${formatDate(long)}, ${s(left, "day")} from now.`));
+    }
   }
   return sorted(out.filter((q): q is Caution => q !== null));
 }
@@ -105,8 +126,8 @@ export function draftCautions(h: Holding, x: Omit<Context, "analysis">): Caution
   const out: Caution[] = [];
   const m = after.metrics;
   if (h.bucket === "bank" && m.uninsuredDepositsInr > before.metrics.uninsuredDepositsInr + 1) {
-    const total = depositsByBank(banksIn(all), today).get(bankKey(h.bankName)) ?? 0;
-    out.push(c("uninsured", "high", `This takes ${h.bankName} to ${formatInr(total)}, above the ₹5L insured limit. ${formatInr(total - TAX_RULES.dicgcLimitInr)} would have no insurance.`));
+    const total = depositsByBank(banksIn(all), today).get(bankKey(h)) ?? 0;
+    out.push(c("uninsured", "high", `This takes ${ownerOf(h) === "Self" ? "" : `${ownerOf(h)}'s money at `}${h.bankName} to ${formatInr(total)}, above the ₹5L insured limit. ${formatInr(total - TAX_RULES.dicgcLimitInr)} would have no insurance.`));
   }
   if (h.bucket === "crypto" && others.length && m.cryptoAllocationPct > RISK_THRESHOLDS.cryptoAllocationPct) out.push(c("cryptoShare", "high", `This makes crypto ${formatPct(m.cryptoAllocationPct)} of your money. The caution line is ${RISK_THRESHOLDS.cryptoAllocationPct}%.`));
   if (others.length && before.metrics.liquidEmergencyPct >= RISK_THRESHOLDS.liquidEmergencyPct && m.liquidEmergencyPct < RISK_THRESHOLDS.liquidEmergencyPct) out.push(c("emergency", "medium", `Your emergency money would drop to ${formatPct(m.liquidEmergencyPct)} of the total. The caution line is ${RISK_THRESHOLDS.liquidEmergencyPct}%.`));
@@ -179,6 +200,7 @@ export function reminders(holdings: readonly Holding[], analysis: PortfolioAnaly
     const label = analysis.holdings.find((v) => v.id === h.id)?.label ?? "";
     if (h.bucket === "bank" && h.maturityDate && near(h.maturityDate, SOON_DAYS)) out.push({ id: `${h.id}-m`, date: h.maturityDate, label, text: `${h.schemeType} matures` });
     if (h.bucket === "mutualFund") { const d = longTermFrom(h, today); if (d && near(d, TAX_SOON_DAYS)) out.push({ id: `${h.id}-t`, date: d, label, text: "Lower long-term tax rate starts after this date" }); }
+    if (isShare(h) && !h.dateGuessed) { const d = addMonths(h.purchaseDate, TAX_RULES.equity.longTermMonths); if (near(d, TAX_SOON_DAYS)) out.push({ id: `${h.id}-t`, date: d, label, text: "Lower long-term tax rate starts after this date" }); }
     if (h.bucket === "insurance") {
       if (near(h.maturityDate, SOON_DAYS)) out.push({ id: `${h.id}-m`, date: h.maturityDate, label, text: "Policy matures" });
       const due = premiumsPaid(h, today);

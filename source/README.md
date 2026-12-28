@@ -1,6 +1,6 @@
 # ArthaGuard
 
-A free, educational portfolio check for Indian retail investors: bank and government schemes, mutual funds, crypto, insurance, retirement money and gold side by side, after tax and inflation. It explains risks. It does not advise, and it is not a SEBI-registered Investment Adviser.
+A free, educational portfolio check for Indian retail investors: bank and government schemes, mutual funds, crypto, insurance, shares, retirement money and gold side by side, less loans, after tax and inflation. It explains risks. It does not advise, and it is not a SEBI-registered Investment Adviser.
 
 It is a static website. There is no server, login, database, API key or AI. Everything is calculated in the visitor's browser and saved there. `index.html` works alone; the small files beside it add the custom domain, installation, offline use and the daily price file.
 
@@ -17,6 +17,10 @@ npm run check    # types, tests, and the finished website in site/
 ```
 
 Upload everything in `site/` to the root of the GitHub Pages repo.
+
+## Separate pages
+
+`/fd-after-tax/`, `/lic-policy-return/` and `/scam-check/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
 
 ## Daily price file
 
@@ -45,6 +49,13 @@ Until then, visitors see a notice once `validUntil` has passed.
 | `lib/catalog.ts`, `lib/fitFinder.ts` | Kinds of investment, and the rules that match or rule them out |
 | `lib/compare.ts` | Swap check, and same money in different places |
 | `lib/stories.ts` | Stress test and lock-in timeline |
+| `lib/money.ts` | Loans, emergency months, goals, monthly records, backup reminder, calendar file |
+| `lib/shares.ts`, `lib/broker.ts` | Sector mix, and reading a broker's holdings file |
+| `lib/sip.ts`, `lib/backup.ts` | Units from past NAVs, and the backup file |
+| `lib/fundCheck.ts` | Commission Check, Against the Index, Rolling Returns, Bad Days |
+| `lib/advanceTax.ts` | Advance tax and its due dates |
+| `lib/redFlags.ts` | The red flags page and the spread score |
+| `lib/statement.ts` | Reads a CAMS or KFintech statement (PDF) |
 | `lib/glossary.ts` | One-line meanings of finance words |
 | `lib/prefs.ts` | Theme, language and private mode |
 | `scripts/` | Build script, offline worker, app manifest and icons |
@@ -70,13 +81,15 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 
 ## Languages
 
-`lib/i18n.ts` holds the main labels in Hindi, Telugu, Kannada, Tamil and Malayalam. Explanations, tax notes and forms stay in English. **The translations have not been checked by native speakers.** Once they have, remove the notice in `components/dashboard/Header.tsx`.
+`lib/i18n.ts` holds the main labels in Hindi, Telugu, Kannada, Tamil and Malayalam. Explanations, tax notes and forms stay in English. **The translations have not been checked by native speakers.** `language-check/` holds one sheet a language with every label beside the English, for a speaker to mark and correct. Telugu comes first. After corrections in `lib/i18n.ts`, run `node scripts/language-sheet.mjs` to refresh the sheets. The home page is translated in full only after that check. Once a language is done, remove the notice in `components/dashboard/Header.tsx`.
 
 ## Limits kept on purpose
 
 - Suggestions name kinds of investment, never a fund, bank, policy or token to buy.
 - Market-linked types show no expected return. In Swap check the visitor must type a rate to test.
 - Bank FD rates are a dated table, not live. LIC plans have no free data source, so visitors enter their own quote.
+- Shares have no ratings, target prices, tips or live tickers. Exchanges charge for prices, so visitors type them or import a broker file, and each price shows its date.
+- No login, cloud sync, AI chat, product rankings or paid links.
 - Token history is limited to 1 year, and fund fees are not listed, because the free sources do not offer them.
 
 ## Definitions and limits
@@ -84,13 +97,24 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 - **Prices**: CoinGecko's keyless limit is about 5 calls a minute per IP address. When a source fails, the newer of the last known price and the daily file is shown, with its time.
 - **NAVs** come out once a working day. mfapi.in lets a browser read them only through its dated address (`?startDate=&endDate=`), not `/latest`. A NAV turns amber after three working days without a new one, which allows for a holiday.
 - **Gold** is the international price from xaus.com, before Indian duty and GST. That source asks for a link, shown in the home page's source list.
-- **Old values**: tokens after 1 hour, gold after 36 hours, typed values after 90 days.
+- **Old values**: tokens after 1 hour, gold after 36 hours, share prices after 7 days, loan balances after about 6 months, other typed values after 90 days.
 - **High rate caution**: more than 1 point above the middle rate of the listed banks for that term.
 - **Emergency money**: savings, debt funds, and deposits maturing within 30 days. Fixed deposits that could be broken early are not counted.
 - **Yields** look back. Deposits use the contracted rate. Funds, gold and crypto use CAGR, or the plain return under 12 months.
 - **Risk score**: asset risk weighted by value (10 to 95), plus 8, 5 or 2 points for each high, medium or low flag. It is a design choice, not an industry standard.
 - **Fund overlap** is inferred from category, not from actual fund portfolios.
-- **Funds** are treated as one purchase. Add SIP instalments separately for accurate tax.
+- **SIPs** are worked out from the monthly amount and dates. The yearly return is dated (XIRR), and each instalment is taxed on its own date. Without units from past NAVs, the split between instalments assumes steady growth.
+- **Broker files** are found by column names: a share name, a quantity and an average price. This was tested on files made to look like Zerodha's and Groww's, not on real ones. They hold no buy dates, so an imported date is a rough one and is marked as such.
+- **Fund statements** must be the detailed kind. Each row is checked against the unit balance printed beside it, and a fund that does not add up is left out and named. Sold units leave oldest first. A daily NAV is linked only when the ISIN matches. This was built from the published layout and tested on an invented statement, not on a real one. `pdf/` holds pdf.js (Apache 2.0), which loads only when somebody opens a PDF.
+- **Commission Check** pairs a regular and a direct plan only when every other word of the name is the same. It works for growth plans, from 2013.
+- **Against the Index** uses four index funds as yardsticks, set in `YARDSTICKS`. Their own small cost makes the index look slightly worse than it was.
+- **Rolling Returns** and the falls chart take one reading a week. **Bad Days** counts falls of 5% or more, in calendar days.
+- **Advance tax** covers one resident's income outside salary, with cess, at one slab. No surcharge, rebate or loss set-off. Dates and the ₹10,000 limit are in `lib/advanceTax.ts`.
+- **Spread score** is three equal parts of our own: kinds, names, and the largest name. It is not an industry standard.
+- **Cover Check** and **Retirement Check** are arithmetic on the visitor's own figures. The site never suggests a growth rate.
+- **Family**: tax slab, the ₹1.25L exemption, policy limits and the ₹5L deposit insurance limit are applied per person.
+- **Loans** are rolled forward monthly from the balance entered. Goals add inflation and assume no growth.
+- **Monthly records**: "money put in" is the change in amounts invested, so a holding that was sold or removed shows as money taken out.
 - **Insurance return** is the yearly rate at which all premiums grow to the maturity amount. Life cover is not valued. For money-back plans, adding payouts to the end slightly understates the return.
 - **Policy tax check** covers the premium-to-cover test and the yearly premium limits. It treats every policy over a combined limit as taxable, though the law lets you choose which ones stay within it.
 - **Swap check** counts tax due today as a cost, although some of it would be due later anyway.

@@ -1,5 +1,5 @@
 import { addMonths, monthsBetween } from "./dates";
-import { BANK_SCHEME_TYPES, CRYPTO_VENUES, MF_CATEGORIES, OTHER_KINDS, POLICY_TYPES } from "./types";
+import { BANK_SCHEME_TYPES, CRYPTO_VENUES, MF_CATEGORIES, OTHER_KINDS, OWNERS, POLICY_TYPES, SECTORS } from "./types";
 import type { Holding, IsoDate } from "./types";
 import { holdingSchema } from "./validation";
 
@@ -7,6 +7,7 @@ export const CSV_COLUMNS = [
   "bucket", "name", "type", "amount", "current_value", "rate_pct", "start_date", "maturity_date",
   "tax_slab_pct", "original_subscriber", "amfi_code", "units", "holding_months", "quantity", "buy_price", "buy_currency", "coin_id",
   "premium_years", "maturity_amount", "sum_assured", "grams", "purity",
+  "last_price", "price_date", "sector", "employer", "sip_monthly", "sip_end", "sip_counted_to", "owner", "purchases",
 ] as const;
 type Row = Record<(typeof CSV_COLUMNS)[number], string>;
 
@@ -48,6 +49,7 @@ const COLUMN_OF: Record<string, string> = {
   maturityDate: "maturity_date", taxSlabPct: "tax_slab_pct", amfiCode: "amfi_code", purchaseDate: "start_date or holding_months",
   buyPrice: "buy_price", buyCurrency: "buy_currency", policyName: "name", policyType: "type", kind: "type",
   annualPremium: "amount", premiumYears: "premium_years", maturityAmount: "maturity_amount", sumAssured: "sum_assured", surrenderValue: "current_value",
+  lastPrice: "last_price", priceOn: "price_date", sip: "sip_monthly", sipEnd: "sip_end", lots: "purchases",
 };
 
 export interface CsvResult { holdings: Holding[]; errors: { line: number; message: string }[] }
@@ -63,7 +65,7 @@ export function holdingsFromCsv(text: string, today: IsoDate, newId: () => strin
   const errors: CsvResult["errors"] = [];
   body.slice(0, 500).forEach((cells, i) => {
     const r = Object.fromEntries(CSV_COLUMNS.map((c) => [c, cols.includes(c) ? (cells[cols.indexOf(c)] ?? "").trim() : ""])) as Row;
-    const parsed = holdingSchema.safeParse(toHolding(r, today, newId()));
+    const parsed = holdingSchema.safeParse({ ...(toHolding(r, today, newId()) as object), ...(r.owner ? { owner: match(r.owner, OWNERS) } : {}) });
     if (parsed.success) holdings.push(parsed.data);
     else {
       const issue = parsed.error.issues[0];
@@ -93,6 +95,8 @@ function toHolding(r: Row, today: IsoDate, id: string): unknown {
         id, bucket: "mutualFund", schemeName: r.name, amfiCode: r.amfi_code || null,
         category: match(r.type, MF_CATEGORIES),
         invested: num(r.amount), currentValue: num(r.current_value) ?? num(r.amount), units: num(r.units), purchaseDate,
+        ...(r.sip_monthly ? { sip: { monthly: num(r.sip_monthly), endDate: r.sip_end || null, countedTo: r.sip_counted_to || today } } : {}),
+        ...(r.purchases ? { lots: r.purchases.split("|").map((x) => { const [date, units, cost] = x.trim().split(/\s+/); return { date, units: Number(units), cost: Number(cost) }; }) } : {}),
       };
     case "crypto":
       return {
@@ -106,8 +110,11 @@ function toHolding(r: Row, today: IsoDate, id: string): unknown {
         premiumYears: num(r.premium_years), startDate: r.start_date, maturityDate: r.maturity_date, maturityAmount: num(r.maturity_amount),
         sumAssured: num(r.sum_assured), surrenderValue: num(r.current_value),
       };
-    case "other":
-      return { id, bucket: "other", kind: match(r.type, OTHER_KINDS), name: r.name, invested: num(r.amount), currentValue: num(r.current_value), ratePct: num(r.rate_pct), purchaseDate, ...(r.grams ? { grams: num(r.grams), purity: num(r.purity.replace(/k$/i, "")) ?? 24 } : {}) };
+    case "other": {
+      const [q, buy, last] = [num(r.quantity), num(r.buy_price), num(r.last_price)];
+      const share = q && buy && last ? { quantity: q, buyPrice: buy, lastPrice: last, priceOn: r.price_date || today, ...(r.sector ? { sector: match(r.sector, SECTORS) } : {}), ...(/^(yes|true|y|1)$/i.test(r.employer) ? { employer: true } : {}) } : {};
+      return { id, bucket: "other", kind: match(r.type, OTHER_KINDS), name: r.name, invested: q && buy && last ? q * buy : num(r.amount), currentValue: q && buy && last ? q * last : num(r.current_value), ...share, ratePct: num(r.rate_pct), purchaseDate, ...(r.grams ? { grams: num(r.grams), purity: num(r.purity.replace(/k$/i, "")) ?? 24 } : {}) };
+    }
     default:
       return { id, bucket: r.bucket };
   }
@@ -126,12 +133,13 @@ export function holdingsToCsv(holdings: readonly Holding[], today: IsoDate): str
       h.bucket === "bank"
         ? { bucket: "bank", name: h.bankName, type: h.schemeType, amount: h.principal, current_value: h.currentValue, rate_pct: h.ratePct, start_date: h.startDate, maturity_date: h.maturityDate, tax_slab_pct: h.taxSlabPct, original_subscriber: h.schemeType === "SGB" ? (h.originalSubscriber ? "yes" : "no") : null }
         : h.bucket === "mutualFund"
-          ? { bucket: "fund", name: h.schemeName, type: h.category, amount: h.invested, current_value: h.currentValue, amfi_code: h.amfiCode, units: h.units, start_date: h.purchaseDate, holding_months: monthsBetween(h.purchaseDate, today) }
+          ? { bucket: "fund", name: h.schemeName, type: h.category, amount: h.invested, current_value: h.currentValue, amfi_code: h.amfiCode, units: h.units, start_date: h.purchaseDate, holding_months: monthsBetween(h.purchaseDate, today), sip_monthly: h.sip?.monthly ?? null, sip_end: h.sip?.endDate ?? null, sip_counted_to: h.sip?.countedTo ?? null, purchases: h.lots?.map((l) => `${l.date} ${l.units} ${l.cost}`).join("|") ?? null }
           : h.bucket === "insurance"
             ? { bucket: "insurance", name: h.policyName, type: h.policyType, amount: h.annualPremium, premium_years: h.premiumYears, start_date: h.startDate, maturity_date: h.maturityDate, maturity_amount: h.maturityAmount, sum_assured: h.sumAssured, current_value: h.surrenderValue }
             : h.bucket === "other"
-              ? { bucket: "other", name: h.name, type: h.kind, amount: h.invested, current_value: h.currentValue, rate_pct: h.ratePct, start_date: h.purchaseDate, grams: h.grams ?? null, purity: h.grams ? h.purity ?? 24 : null }
+              ? { bucket: "other", name: h.name, type: h.kind, amount: h.invested, current_value: h.currentValue, rate_pct: h.ratePct, start_date: h.purchaseDate, grams: h.grams ?? null, purity: h.grams ? h.purity ?? 24 : null, quantity: h.quantity ?? null, buy_price: h.buyPrice ?? null, last_price: h.lastPrice ?? null, price_date: h.priceOn ?? null, sector: h.sector ?? null, employer: h.employer ? "yes" : null }
           : { bucket: "crypto", coin_id: h.coinId, name: h.symbol, type: h.venue, quantity: h.quantity, buy_price: h.buyPrice, buy_currency: h.buyCurrency, start_date: h.purchaseDate, holding_months: monthsBetween(h.purchaseDate, today) };
+    r.owner = h.owner ?? null;
     return CSV_COLUMNS.map((c) => escapeCell(r[c] ?? null)).join(",");
   });
   return [CSV_COLUMNS.join(","), ...lines].join("\r\n") + "\r\n";
