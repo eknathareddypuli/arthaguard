@@ -1,6 +1,6 @@
 // Keeps the last good copy of the site for offline use. Prices are never cached here;
 // the page keeps its own last known prices and labels them.
-const CACHE = "arthaguard-b09947ab2ca7";
+const CACHE = "arthaguard-0ece09f8750a";
 const FILES = ["./", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
