@@ -1,7 +1,7 @@
 // Keeps the last good copy of the site for offline use. Prices are never cached here;
 // the page keeps its own last known prices and labels them.
-const CACHE = "arthaguard-fa415308e8ad";
-const FILES = ["./", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE = "arthaguard-9b7d2081712f";
+const FILES = ["./", "fd-after-tax/", "lic-policy-return/", "scam-check/", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -12,11 +12,14 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const { request } = e;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
+  // A page is kept under its own address without any ?query, so each opens offline as itself.
+  const url = new URL(request.url);
+  const key = request.mode === "navigate" ? url.origin + url.pathname.replace(/index\.html$/, "") : request;
   // Online first, so an update or an edited rate shows at once.
   e.respondWith(
     fetch(request).then((res) => {
-      if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(request.mode === "navigate" ? "./" : request, copy))); }
+      if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
       return res;
-    }).catch(() => caches.match(request.mode === "navigate" ? "./" : request).then((hit) => hit || Response.error())),
+    }).catch(() => caches.match(key).then((hit) => hit || (request.mode === "navigate" ? caches.match("./") : null)).then((hit) => hit || Response.error())),
   );
 });
