@@ -80,11 +80,12 @@ export function goalFacts(g: Goal, inflationPct: number, today: IsoDate): GoalFa
 
 /* ---------- snapshots ---------- */
 
-export function snapshotOf(a: PortfolioAnalysis, owed: number, today: IsoDate): Snapshot {
+export function snapshotOf(a: PortfolioAnalysis, owed: number, today: IsoDate, flags?: string[]): Snapshot {
   return {
     month: today.slice(0, 7), on: today, value: a.metrics.totalValueInr, owed,
     invested: a.buckets.reduce((s, b) => s + b.invested, 0),
     buckets: a.buckets.filter((b) => b.count > 0).map((b) => ({ bucket: b.bucket, value: b.value, invested: b.invested })),
+    ...(flags ? { flags } : {}),
   };
 }
 /** One entry a month: the latest visit in a month replaces the earlier one. */

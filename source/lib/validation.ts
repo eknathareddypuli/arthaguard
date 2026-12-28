@@ -85,19 +85,25 @@ export const settingsSchema = z.object({
 
 export const loanSchema = z.object({
   id, kind: z.enum(LOAN_KINDS), name: label, outstanding: money, asOf: isoDate,
-  ratePct: z.number({ error: "Enter a rate" }).min(0, "The rate cannot be negative").max(60, "Check this rate: it is above 60%"), emi: zeroUp, owner,
+  ratePct: z.number({ error: "Enter a rate" }).min(0, "The rate cannot be negative").max(60, "Check this rate: it is above 60%"), emi: zeroUp, owner, first: money.optional(),
 }) satisfies z.ZodType<Loan>;
 export const goalSchema = z.object({ id, name: label, date: isoDate, costToday: money, saved: zeroUp }) satisfies z.ZodType<Goal>;
 const any = z.number().min(-1e13).max(1e13);
 const snapshotSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/), on: isoDate, value: any, invested: any, owed: any,
   buckets: z.array(z.object({ bucket: z.enum(BUCKET_IDS), value: any, invested: any })),
+  flags: z.array(z.string().max(120)).max(2000).optional(),
 }) satisfies z.ZodType<Snapshot>;
 
 export const portfolioSchema: z.ZodType<Portfolio> = z.object({
   version: z.literal(1), settings: settingsSchema, holdings: z.array(holdingSchema).max(500),
   loans: z.array(loanSchema).max(50).optional(), goals: z.array(goalSchema).max(50).optional(), monthlyExpenses: money.optional(),
   history: z.array(snapshotSchema).max(600).optional(), changedOn: isoDate.optional(),
+  spends: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: money })).max(600).optional(),
+  lastVisit: z.object({ on: isoDate, value: any, flags: z.array(z.string().max(120)).max(2000) }).optional(),
+  noteSeen: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  fixes: z.record(z.string().max(120), z.object({ state: z.enum(["look", "done", "accept"]), on: isoDate })).optional(),
+  events: z.record(z.string().max(40), z.array(z.string().max(40)).max(60)).optional(),
   retirement: z.object({ have: zeroUp, save: zeroUp, years: z.number().min(0).max(70), spend: zeroUp, before: z.number().min(-20).max(30), after: z.number().min(-20).max(30) }).optional(),
   cover: z.object({ life: zeroUp, years: z.number().min(0).max(60) }).optional(),
   advanceTax: z.object({ year: z.number().int(), short: zeroUp, long: zeroUp, crypto: zeroUp, other: zeroUp, tds: zeroUp, paid: zeroUp, senior: z.boolean() }).optional(),

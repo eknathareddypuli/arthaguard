@@ -164,12 +164,16 @@ export interface Loan {
   id: string; kind: LoanKind; name: string;
   /** Owed on `asOf`. Rolled forward from there with the rate and EMI. */
   outstanding: number; asOf: IsoDate; ratePct: number; emi: number; owner?: Owner;
+  /** Borrowed at the start, for the share repaid. */
+  first?: number;
 }
 
 /** costToday is what the goal would cost now; inflation is added from there. */
 export interface Goal { id: string; name: string; date: IsoDate; costToday: number; saved: number }
 
-export interface Snapshot { month: string; on: IsoDate; value: number; invested: number; owed: number; buckets: { bucket: BucketId; value: number; invested: number }[] }
+export interface Snapshot { month: string; on: IsoDate; value: number; invested: number; owed: number; buckets: { bucket: BucketId; value: number; invested: number }[]; /** Cautions above "worth knowing" on that day, by id. */ flags?: string[] }
+
+export type FixState = "look" | "done" | "accept";
 
 export interface Portfolio {
   version: 1;
@@ -188,6 +192,16 @@ export interface Portfolio {
   advanceTax?: { year: number; short: number; long: number; crypto: number; other: number; tds: number; paid: number; senior: boolean };
   /** Where the papers are, by holding or loan id. For the family file. */
   where?: Record<string, string>;
+  /** Household spending typed once a month, oldest first. */
+  spends?: { month: string; amount: number }[];
+  /** The visit before this one. */
+  lastVisit?: { on: IsoDate; value: number; flags: string[] };
+  /** Last month whose note was opened. */
+  noteSeen?: string;
+  /** What the visitor decided about a caution, by its id. */
+  fixes?: Record<string, { state: FixState; on: IsoDate }>;
+  /** Ticks on a life event checklist. */
+  events?: Record<string, string[]>;
   changedOn?: IsoDate;
   exportedOn?: IsoDate;
   /** Backup reminder put off until this day. */

@@ -3,10 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { todayInIndia } from "@/lib/dates";
 import { loanBalance, putOff, snapshotOf, withSnapshot } from "@/lib/money";
 import { analyzePortfolio, priceKey } from "@/lib/mathEngine";
+import { redFlags } from "@/lib/redFlags";
+import { monthOf, sinceLastVisit } from "@/lib/rhythm";
 import { createSamplePortfolio, fallbackPrices, isSample } from "@/lib/samplePortfolio";
 import { getPrices } from "@/lib/prices";
 import { localStore } from "@/lib/storage";
-import type { Holding, Portfolio, PriceBook, Settings } from "@/lib/types";
+import type { FixState, Holding, Portfolio, PriceBook, Settings } from "@/lib/types";
 
 const REFRESH_MS = 120_000;
 
@@ -21,6 +23,8 @@ export function usePortfolio() {
   const [firstVisit, setFirstVisit] = useState(false);
   const [saved, setSaved] = useState(true);
   const [undo, setUndo] = useState<{ message: string; previous: Portfolio } | null>(null);
+  const [since, setSince] = useState<ReturnType<typeof sinceLastVisit>>(null);
+  const greeted = useRef(false);
   const request = useRef(0);
 
   useEffect(() => {
@@ -37,6 +41,13 @@ export function usePortfolio() {
     setFirstVisit(false);
     void localStore.save(next).then(setSaved);
   }, []);
+  /** Quiet bookkeeping. It joins the newest state, so two of these in one moment cannot undo each other. */
+  const merge = useCallback((part: Partial<Portfolio>) => setPortfolio((cur) => {
+    if (!cur) return cur;
+    const next = { ...cur, ...part };
+    void localStore.save(next).then(setSaved);
+    return next;
+  }), []);
   /** A change the visitor made. The date tells the backup reminder that the last copy is out of date. */
   const commit = useCallback((next: Portfolio) => write({ ...next, changedOn: todayInIndia() }), [write]);
 
@@ -81,11 +92,16 @@ export function usePortfolio() {
   // One quiet snapshot a month, once real prices are in. The sample is never recorded.
   useEffect(() => {
     if (!portfolio || !analysis || !today || priceStatus !== "ready" || !portfolio.holdings.length || isSample(portfolio)) return;
-    const now = snapshotOf(analysis, (portfolio.loans ?? []).reduce((s, l) => s + loanBalance(l, today), 0), today);
+    const owed = (portfolio.loans ?? []).reduce((s, l) => s + loanBalance(l, today), 0);
+    const flags = redFlags({ holdings: portfolio.holdings, loans: portfolio.loans ?? [], monthly: portfolio.monthlyExpenses, analysis, settings: portfolio.settings, prices, today }).filter((f) => f.severity !== "low").map((f) => f.id);
+    const net = analysis.metrics.totalValueInr - owed;
+    // Compared once, with real prices, before this visit takes the place of the last one.
+    if (!greeted.current) { greeted.current = true; setSince(sinceLastVisit(portfolio, net, flags, today)); }
+    const now = snapshotOf(analysis, owed, today, flags);
     const last = portfolio.history?.find((x) => x.month === now.month);
-    if (last && last.on === now.on && Math.abs(last.value - now.value) < 1 && Math.abs(last.invested - now.invested) < 1 && Math.abs(last.owed - now.owed) < 1) return;
-    write({ ...portfolio, history: withSnapshot(portfolio.history, now) });
-  }, [portfolio, analysis, today, priceStatus, write]);
+    if (last && last.on === now.on && Math.abs(last.value - now.value) < 1 && Math.abs(last.invested - now.invested) < 1 && Math.abs(last.owed - now.owed) < 1 && last.flags?.join() === flags.join() && portfolio.lastVisit?.on === today) return;
+    merge({ history: withSnapshot(portfolio.history, now), lastVisit: { on: today, value: net, flags } });
+  }, [portfolio, analysis, prices, today, priceStatus, merge]);
 
   const saveHolding = (typed: Holding) => {
     if (!portfolio || !today) return;
@@ -113,6 +129,12 @@ export function usePortfolio() {
     setUndo(message ? { message, previous: portfolio } : null);
     commit({ ...portfolio, ...part });
   };
+  const setFix = (id: string, state: FixState | null) => {
+    if (!portfolio || !today) return;
+    const { [id]: _old, ...rest } = portfolio.fixes ?? {};
+    commit({ ...portfolio, fixes: state ? { ...rest, [id]: { state, on: today } } : rest });
+  };
+  const noteSeen = () => { if (portfolio && today && !isSample(portfolio) && portfolio.noteSeen !== monthOf(today)) merge({ noteSeen: monthOf(today) }); };
   const backedUp = () => portfolio && today && write({ ...portfolio, exportedOn: today, remindAfter: undefined });
   const laterBackup = () => portfolio && today && write({ ...portfolio, remindAfter: putOff(today) });
   const removeHolding = (id: string, name: string) =>
@@ -127,7 +149,7 @@ export function usePortfolio() {
 
   return {
     portfolio, analysis, today, prices, priceStatus, saved, undo, firstVisit, keepSample,
-    refreshPrices, saveHolding, removeHolding, replaceHoldings, loadSample, updateSettings, applyUndo, replaceAll, patch, backedUp, laterBackup,
+    refreshPrices, saveHolding, removeHolding, replaceHoldings, loadSample, updateSettings, applyUndo, replaceAll, patch, setFix, noteSeen, since, backedUp, laterBackup,
     dismissUndo: () => setUndo(null),
   };
 }

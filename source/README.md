@@ -20,7 +20,7 @@ Upload everything in `site/` to the root of the GitHub Pages repo.
 
 ## Separate pages
 
-`/fd-after-tax/`, `/lic-policy-return/` and `/scam-check/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
+`/fd-after-tax/`, `/lic-policy-return/`, `/scam-check/`, `/gold-bill-check/`, `/no-cost-emi/`, `/credit-card-cost/` and `/rent-or-buy/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
 
 ## Daily price file
 
@@ -37,6 +37,19 @@ It lives at `/#privacy` and is linked from the footer of every page. To show a c
 Small savings rates change every quarter and bank FD rates more often. Open `index.html` on GitHub, find the block marked `RATES` near the top, change the numbers and dates, and commit. Keep the quotes and commas. If the block has a mistake, the site uses its built-in rates. Make the same change in `lib/rates.json` so the next build keeps it.
 
 Until then, visitors see a notice once `validUntil` has passed.
+
+## After the Budget (no build needed)
+
+Open `index.html` on GitHub and find the block marked `BUDGET`. Put the date in `writtenOn` and add one entry a change. Visitors then see only the ones that touch what they own. Until `writtenOn` is filled in, the page says nothing is known yet.
+
+```json
+"writtenOn": "2027-02-01",
+"changes": [
+  { "title": "Short name of the change", "before": "The rule today", "after": "What was proposed", "from": "1 April 2027", "touches": ["funds", "shares"] }
+]
+```
+
+`touches` can hold: everyone, deposits, government schemes, shares, funds, crypto, gold, insurance, retirement, home loan. When a change becomes law, update `lib/taxRules.ts` too. Set `year` and `expectedOn` for the next Budget afterwards.
 
 ## Where things are
 
@@ -56,6 +69,10 @@ Until then, visitors see a notice once `validUntil` has passed.
 | `lib/advanceTax.ts` | Advance tax and its due dates |
 | `lib/redFlags.ts` | The red flags page and the spread score |
 | `lib/statement.ts` | Reads a CAMS or KFintech statement (PDF) |
+| `lib/rhythm.ts` | Monthly note, check-up, milestones, fix list, year page and seasons |
+| `lib/ideas.ts`, `lib/lifeEvents.ts` | The daily ideas and the life event checklists |
+| `lib/everyday.ts` | Gold bill, EMI or cash, credit card, rent or buy, can I afford this |
+| `lib/budget.json` | What the Budget changed |
 | `lib/glossary.ts` | One-line meanings of finance words |
 | `lib/prefs.ts` | Theme, language and private mode |
 | `scripts/` | Build script, offline worker, app manifest and icons |
@@ -89,6 +106,7 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 - Market-linked types show no expected return. In Swap check the visitor must type a rate to test.
 - Bank FD rates are a dated table, not live. LIC plans have no free data source, so visitors enter their own quote.
 - Shares have no ratings, target prices, tips or live tickers. Exchanges charge for prices, so visitors type them or import a broker file, and each price shows its date.
+- No streaks, points, price alerts, pop-ups, community, spending diary, or reading of SMS and email.
 - No login, cloud sync, AI chat, product rankings or paid links.
 - Token history is limited to 1 year, and fund fees are not listed, because the free sources do not offer them.
 
@@ -112,6 +130,10 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 - **Advance tax** covers one resident's income outside salary, with cess, at one slab. No surcharge, rebate or loss set-off. Dates and the ₹10,000 limit are in `lib/advanceTax.ts`.
 - **Spread score** is three equal parts of our own: kinds, names, and the largest name. It is not an industry standard.
 - **Cover Check** and **Retirement Check** are arithmetic on the visitor's own figures. The site never suggests a growth rate.
+- **Gold bill**: 3% GST on the whole bill and ₹75 a piece for hallmarking, checked in December 2026. Both are in `lib/everyday.ts`.
+- **Rent or buy** gives the rise in home prices at which both come out level, so the site never guesses one. Whoever pays less is assumed to save the difference.
+- **Usual spending** is the middle of the last three months typed in.
+- **Daily ideas** repeat after about two months. They are written by hand and need a yearly read-through.
 - **Family**: tax slab, the ₹1.25L exemption, policy limits and the ₹5L deposit insurance limit are applied per person.
 - **Loans** are rolled forward monthly from the balance entered. Goals add inflation and assume no growth.
 - **Monthly records**: "money put in" is the change in amounts invested, so a holding that was sold or removed shows as money taken out.
