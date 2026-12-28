@@ -1,5 +1,5 @@
 "use client";
-import { ChartNoAxesGantt, Compass, Flag, Scale, Target, WalletCards } from "lucide-react";
+import { CalendarCheck, ChartNoAxesGantt, Compass, Flag, Wrench, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { GLOSSARY } from "@/lib/glossary";
 import { t } from "@/lib/i18n";
 import { analyzePortfolio, ownerOf } from "@/lib/mathEngine";
 import { backupDue, loanBalance } from "@/lib/money";
+import { monthName, monthOf } from "@/lib/rhythm";
 import { usePrefs } from "@/lib/prefs";
 import { isSample } from "@/lib/samplePortfolio";
 import { OWNERS, type BucketId, type Holding, type Owner, type PriceBook, type Settings } from "@/lib/types";
@@ -29,6 +30,7 @@ import { HoldingsManager } from "./HoldingsManager";
 import { BackupNotice, CalendarButton, saveBackup, ThenAndNow } from "./Keep";
 import { MarketStrip } from "./MarketStrip";
 import { Plan } from "./Plan";
+import { DailyIdea, Month, Signed, Year } from "./Month";
 import { PrivacyPage } from "./PrivacyPage";
 import { Report } from "./Report";
 import { RedFlags } from "./RedFlags";
@@ -37,6 +39,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { ShareMix } from "./ShareMix";
 import { StressTest, Timeline } from "./Stories";
 import { SummaryBar, WhatIf } from "./SummaryBar";
+import { Afford, BudgetDay, ReturnHelper, Tools } from "./Tools";
 import { Home } from "../home/Home";
 
 function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: boolean } {
@@ -50,9 +53,12 @@ function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: 
 }
 
 const hashNow = () => window.location.hash.split("/")[0];
-const VIEWS = [["portfolio", "My portfolio", WalletCards], ["plan", "Plan", ChartNoAxesGantt], ["compare", "Compare", Scale], ["explore", "Explore", Compass], ["fit", "Find what fits", Target]] as const;
-type View = (typeof VIEWS)[number][0] | "welcome" | "privacy" | "flags";
-const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : hashNow() === "#flags" ? "flags" : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
+const VIEWS = [["portfolio", "My portfolio", WalletCards], ["month", "This month", CalendarCheck], ["plan", "Plan", ChartNoAxesGantt], ["explore", "Explore", Compass], ["tools", "Tools", Wrench]] as const;
+/** Pages that are opened from another one. The second part is the menu entry they belong to. */
+const INNER = { flags: ["Red flags", "portfolio"], compare: ["Compare", "tools"], fit: ["Find what fits", "tools"], afford: ["Can I afford this?", "tools"], budget: ["Budget Day", "tools"], return: ["Return Filing Helper", "tools"], year: ["Year in Money", "month"] } as const;
+type Inner = keyof typeof INNER;
+type View = (typeof VIEWS)[number][0] | "welcome" | "privacy" | Inner;
+const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : hashNow().slice(1) in INNER ? (hashNow().slice(1) as Inner) : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
 
 export function Dashboard() {
   usePrefs(); // redraws every label and amount when language or private mode changes
@@ -86,13 +92,14 @@ export function Dashboard() {
     window.location.hash = "portfolio";
     setGuided(true);
   };
+  const menu = view in INNER ? INNER[view as Inner][1] : view;
   const footer = (
     <div className="sticky bottom-0 z-20 border-t bg-card">
       {view !== "welcome" && (
         <nav aria-label="Main" className="grid grid-cols-5 border-b sm:hidden">
           {VIEWS.map(([v, label, Icon]) => (
-            <a key={v} href={`#${v}`} aria-current={view === v ? "page" : undefined} className={cn("relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] leading-tight text-muted-foreground -outline-offset-2", view === v && "font-semibold text-foreground")}>
-              {view === v && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-primary" />}
+            <a key={v} href={`#${v}`} aria-current={menu === v ? "page" : undefined} className={cn("relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] leading-tight text-muted-foreground -outline-offset-2", menu === v && "font-semibold text-foreground")}>
+              {menu === v && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-primary" />}
               <Icon aria-hidden className="size-5" />{t(label)}
             </a>
           ))}
@@ -116,6 +123,7 @@ export function Dashboard() {
   const holdings = mine(portfolio.holdings);
   const shown = person ? analyzePortfolio({ ...portfolio, settings: trial ?? portfolio.settings, holdings }, p.prices, today) : full;
   const owed = mine(portfolio.loans ?? []).reduce((s, l) => s + loanBalance(l, today), 0);
+  const newNote = portfolio.noteSeen !== monthOf(today) && (portfolio.history ?? []).some((s) => s.month < monthOf(today));
   const due = p.firstVisit ? null : backupDue(portfolio, today);
   const backup = () => { saveBackup(portfolio, today); p.backedUp(); };
   const byId = new Map(full.holdings.map((v) => [v.id, v]));
@@ -130,7 +138,7 @@ export function Dashboard() {
         {view !== "welcome" && (
           <nav aria-label="Main" className="mx-auto hidden max-w-7xl gap-1 px-4 sm:flex">
             {VIEWS.map(([v, label]) => (
-              <a key={v} href={`#${v}`} aria-current={view === v ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-muted-foreground -outline-offset-2 transition-colors hover:text-foreground", view === v && "border-primary font-semibold text-foreground")}>{t(label)}</a>
+              <a key={v} href={`#${v}`} aria-current={menu === v ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-muted-foreground -outline-offset-2 transition-colors hover:text-foreground", menu === v && "border-primary font-semibold text-foreground")}>{t(label)}</a>
             ))}
           </nav>
         )}
@@ -145,7 +153,7 @@ export function Dashboard() {
         />
       ) : view === "privacy" ? <PrivacyPage key={address} deleted={address === "#privacy/deleted"} /> : (
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
-          <h1 className="sr-only">{view === "flags" ? "Red flags" : t(VIEWS.find(([v]) => v === view)![1])}</h1>
+          <h1 className="sr-only">{view in INNER ? INNER[view as Inner][0] : t(VIEWS.find(([v]) => v === view)![1])}</h1>
           {!p.saved && <p role="alert" className="rounded-lg bg-amber-100 px-4 py-3 text-amber-950">This browser is blocking storage, so changes will be lost when the page closes. Use Export to keep a copy.</p>}
           {sample && (
             <div className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-amber-500 bg-amber-100 py-2.5 pl-5 pr-2.5 text-amber-950">
@@ -153,8 +161,15 @@ export function Dashboard() {
               <Button size="sm" className="h-auto min-h-9 whitespace-normal py-1.5" onClick={startOwn}>{t("Use my own")}</Button>
             </div>
           )}
-          {due && <BackupNotice why={due} last={portfolio.exportedOn} onSave={backup} onLater={p.laterBackup} />}
-          {view === "flags" ? <RedFlags portfolio={portfolio} analysis={full} prices={p.prices} today={today} onEdit={(h) => setForm({ bucket: h.bucket, holding: h })} /> : view === "plan" ? <Plan key={address} initial={address.split("/")[1]} portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} /> : view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
+          {due && view !== "month" && <BackupNotice why={due} last={portfolio.exportedOn} onSave={backup} onLater={p.laterBackup} />}
+          {view === "flags" ? <RedFlags portfolio={portfolio} analysis={full} prices={p.prices} today={today} onEdit={(h) => setForm({ bucket: h.bucket, holding: h })} onFix={p.setFix} />
+            : view === "month" ? <Month portfolio={portfolio} analysis={full} prices={p.prices} today={today} sample={sample} onPatch={p.patch} onBackup={backup} onEdit={(h) => setForm({ bucket: h.bucket, holding: h })} onSeen={p.noteSeen} />
+            : view === "year" ? <Year portfolio={portfolio} today={today} />
+            : view === "tools" ? <Tools />
+            : view === "afford" ? <Afford portfolio={portfolio} analysis={full} today={today} />
+            : view === "budget" ? <BudgetDay portfolio={portfolio} analysis={full} today={today} />
+            : view === "return" ? <ReturnHelper portfolio={portfolio} analysis={full} today={today} />
+            : view === "plan" ? <Plan key={address} initial={address.split("/")[1]} portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} /> : view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
             : view === "explore" ? <Explore holdings={portfolio.holdings} analysis={full} initial={address.split("/")[1]} code={address.split("/")[2]} key={address} settings={portfolio.settings} today={today} onAdd={(bucket, prefill) => setForm({ bucket, holding: null, prefill })} />
               : view === "fit" ? <FitFinder settings={portfolio.settings} today={today} />
                 : (
@@ -171,8 +186,15 @@ export function Dashboard() {
                             ))}
                           </fieldset>
                         )}
+                        {!person && !sample && (p.since || newNote) && (
+                          <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+                            {p.since && <span className="num">Last here {p.since.ago}. {Math.abs(p.since.change) < 1 ? "No change since" : <><Signed n={p.since.change} /> since</>}{p.since.newFlags > 0 && <>, <a href="#flags" className="font-medium underline underline-offset-4">{p.since.newFlags} new caution{p.since.newFlags === 1 ? "" : "s"}</a></>}.</span>}
+                            {newNote && <a href="#month" className="font-semibold underline decoration-slate-400 underline-offset-4">Your note for {monthName(monthOf(today))} is ready</a>}
+                          </p>
+                        )}
                         <SummaryBar analysis={shown} oldCount={oldCount} owed={owed} />
                         <Reminders holdings={holdings} analysis={shown} today={today} />
+                        <DailyIdea portfolio={portfolio} today={today} />
                         <WhatIf saved={portfolio.settings} trial={trial} onTry={setTrial} onSave={(s) => { p.updateSettings(s); setTrial(null); }} />
                         <div className="grid items-start gap-6 lg:grid-cols-2"><RiskChecks analysis={shown} /><MoneyRing analysis={shown} /></div>
                         <CautionCards analysis={shown} />

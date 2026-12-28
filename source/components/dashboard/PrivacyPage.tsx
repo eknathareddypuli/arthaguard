@@ -41,6 +41,8 @@ export function PrivacyPage({ deleted }: { deleted: boolean }) {
           <ul className="list-disc space-y-1.5 pl-5 marker:text-slate-400">
             <li>The holdings, loans and goals you add, with their amounts and dates, and whose they are</li>
             <li>Your tax slab, any slab you set for family, inflation and monthly spending</li>
+            <li>Your monthly spending figures, ticks on lists, and what you decided about each caution</li>
+            <li>The date and total of your last visit, so the site can say what changed since</li>
             <li>What you type under Plan: life cover, retirement, advance tax and where your papers are</li>
             <li>One record a month of your totals, so you can compare then and now</li>
             <li>Your language, day or night view, and whether amounts are hidden</li>

@@ -14,6 +14,7 @@ import { NEAR_MATURITY_DAYS } from "@/lib/taxRules";
 import { LOAN_KINDS, OWNERS, type Goal, type Holding, type Loan, type Portfolio, type PortfolioAnalysis, type Settings } from "@/lib/types";
 import { goalSchema, loanSchema } from "@/lib/validation";
 import { cn } from "@/lib/utils";
+import { LifeEvents } from "./LifeEvents";
 import { FamilyFile } from "./FamilyFile";
 import { PriceTag, showActiveTab } from "./shared";
 
@@ -96,14 +97,14 @@ export function Loans({ loans, today, onChange }: LoanProps) {
       {edit && (
         <ItemForm
           title={cur ? "Edit loan" : "Add a loan"} onClose={() => setEdit(null)}
-          initial={{ kind: cur?.kind ?? "Home loan", name: cur?.name ?? "", outstanding: cur ? String(Math.round(loanBalance(cur, today))) : "", ratePct: cur ? String(cur.ratePct) : "", emi: cur ? String(cur.emi) : "", owner: cur?.owner ?? "Self" }}
+          initial={{ kind: cur?.kind ?? "Home loan", name: cur?.name ?? "", outstanding: cur ? String(Math.round(loanBalance(cur, today))) : "", ratePct: cur ? String(cur.ratePct) : "", emi: cur ? String(cur.emi) : "", first: cur?.first ? String(cur.first) : "", owner: cur?.owner ?? "Self" }}
           items={[
             { key: "kind", label: "Kind of loan", options: opts(LOAN_KINDS) }, { key: "name", label: "Name", hint: "A plain label, such as Flat" },
             { key: "outstanding", label: "Still owed today (₹)", hint: "From your loan statement" }, { key: "ratePct", label: "Interest rate (% a year)" },
-            { key: "emi", label: "EMI a month (₹)", hint: "Enter 0 if there is none" }, { key: "owner", label: "Whose is it?", options: opts(OWNERS) },
+            { key: "emi", label: "EMI a month (₹)", hint: "Enter 0 if there is none" }, { key: "first", label: "Borrowed at the start (₹), if you know it", hint: "Shows how much is repaid" }, { key: "owner", label: "Whose is it?", options: opts(OWNERS) },
           ]}
           check={(v) => {
-            const p = loanSchema.safeParse({ id: cur?.id ?? crypto.randomUUID(), kind: v.kind, name: v.name.trim() || v.kind, outstanding: num(v.outstanding), asOf: today, ratePct: num(v.ratePct), emi: num(v.emi), ...(v.owner === "Self" ? {} : { owner: v.owner }) });
+            const p = loanSchema.safeParse({ id: cur?.id ?? crypto.randomUUID(), kind: v.kind, name: v.name.trim() || v.kind, outstanding: num(v.outstanding), asOf: today, ratePct: num(v.ratePct), emi: num(v.emi), ...(v.first.trim() ? { first: num(v.first) } : {}), ...(v.owner === "Self" ? {} : { owner: v.owner }) });
             if (!p.success) return issues(p.error.issues);
             onChange(cur ? loans.map((x) => (x.id === cur.id ? p.data : x)) : [...loans, p.data]);
             setEdit(null);
@@ -379,7 +380,7 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
             {f.box("short", "Gains on shares and equity funds sold within a year (₹)")}
             {f.box("long", "Gains on those held longer (₹)", "The first ₹1.25 lakh is tax-free")}
             {f.box("crypto", "Crypto gains (₹)", "Gains only. Losses cannot be set off")}
-            {f.box("tds", "TDS already cut on these (₹)", "See Form 26AS on the tax site")}
+            {f.box("tds", "TDS already cut on these (₹)", "See Form 168 (once 26AS) on the tax site")}
             {f.box("paid", "Advance tax already paid (₹)")}
           </div>
           <Checkbox className="mt-4" label="I am 60 or older, with no business or professional income" checked={senior} onChange={(e) => { setSenior(e.target.checked); if (f.ok) onSave({ ...f.nums, year, senior: e.target.checked }); }} />
@@ -408,7 +409,7 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
 }
 
 interface PlanProps { portfolio: Portfolio; analysis: PortfolioAnalysis; today: string; initial?: string; onPatch(p: Partial<Portfolio>, message?: string): void }
-const PLAN_TABS = [["ready", "Ready money"], ["loans", "Loans"], ["goals", "Goals"], ["tax", "Advance tax"], ["family", "Family file"]] as const;
+const PLAN_TABS = [["ready", "Ready money"], ["loans", "Loans"], ["goals", "Goals"], ["tax", "Advance tax"], ["events", "Life events"], ["family", "Family file"]] as const;
 export function Plan({ portfolio, analysis, today, initial = "ready", onPatch }: PlanProps) {
   const pair = "grid items-start gap-6 lg:grid-cols-2";
   return (
@@ -420,6 +421,7 @@ export function Plan({ portfolio, analysis, today, initial = "ready", onPatch }:
       <Tabs.Content value="loans" className="pt-6"><div className={pair}><Loans loans={portfolio.loans ?? []} today={today} onChange={(loans, m) => onPatch({ loans }, m)} /><div className="space-y-6"><Prepay loans={portfolio.loans ?? []} today={today} /><LoanOrDeposit holdings={portfolio.holdings} analysis={analysis} loans={portfolio.loans ?? []} today={today} /></div></div></Tabs.Content>
       <Tabs.Content value="goals" className="pt-6"><div className={pair}><Goals goals={portfolio.goals ?? []} settings={portfolio.settings} today={today} onChange={(goals, m) => onPatch({ goals }, m)} /><Retirement portfolio={portfolio} analysis={analysis} onSave={(r) => onPatch({ retirement: r })} /></div></Tabs.Content>
       <Tabs.Content value="tax" className="pt-6"><AdvanceTaxPlanner portfolio={portfolio} today={today} onSave={(advance) => onPatch({ advanceTax: advance })} /></Tabs.Content>
+      <Tabs.Content value="events" className="pt-6"><LifeEvents portfolio={portfolio} analysis={analysis} today={today} onPatch={onPatch} /></Tabs.Content>
       <Tabs.Content value="family" className="pt-6"><FamilyFile portfolio={portfolio} analysis={analysis} today={today} onSave={(where) => onPatch({ where })} /></Tabs.Content>
     </Tabs.Root>
   );

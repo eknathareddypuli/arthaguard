@@ -4,6 +4,7 @@ import { PolicyChecker } from "@/components/dashboard/PolicyChecker";
 import { ScamCheck } from "@/components/dashboard/ScamCheck";
 import { Mark } from "@/components/dashboard/icons";
 import { Field, Input, Select } from "@/components/ui/field";
+import { cardFixed, cardMinimum, cardYearlyPct, emiOrCash, GOLD, goldBill, rentOrBuy } from "@/lib/everyday";
 import { fdAfterTax } from "@/lib/fd";
 import { exampleInr, formatPct } from "@/lib/format";
 import { DEFAULT_SETTINGS } from "@/lib/samplePortfolio";
@@ -26,6 +27,26 @@ export const PAGES = [
     slug: "scam-check", nav: "Scam check", title: "Investment scam check: seven warning signs and where to verify",
     description: "Check an investment offer for common warning signs, then verify it with SEBI, RBI and the 1930 cybercrime helpline.",
     h1: "Is this investment offer a scam?", lead: "Go through the signs before you pay. Then check the name with an official source.",
+  },
+  {
+    slug: "gold-bill-check", nav: "Gold bill check", title: "Gold jewellery bill calculator: check the price before you pay",
+    description: "Work out what a gold bill should be: weight, purity, making charges, 3% GST and hallmarking. Free, no login.",
+    h1: "Is this gold bill right?", lead: "Copy four figures from the jeweller. See what the bill should be, and how much of it is not gold.",
+  },
+  {
+    slug: "no-cost-emi", nav: "EMI or cash", title: "No-cost EMI calculator: what it really costs a year",
+    description: "Find the real yearly cost of a no-cost EMI, with the lost discount, processing fee and GST counted. Free, no login.",
+    h1: "Is no-cost EMI really free?", lead: "A lost discount, a fee and a little GST can add up to a real interest rate.",
+  },
+  {
+    slug: "credit-card-cost", nav: "Credit card cost", title: "Credit card minimum payment calculator: months and interest",
+    description: "See how long a credit card balance takes to clear if you pay only the minimum, and what a fixed amount changes.",
+    h1: "What does paying the minimum cost?", lead: "The minimum keeps the account in good standing. It hardly touches what you owe.",
+  },
+  {
+    slug: "rent-or-buy", nav: "Rent or buy", title: "Rent or buy a home calculator for India",
+    description: "Compare renting and buying with your own numbers, and see how much home prices must rise for buying to come out ahead.",
+    h1: "Rent or buy?", lead: "Nobody knows what home prices will do. So this shows how much they would have to rise.",
   },
 ] as const;
 export type Slug = (typeof PAGES)[number]["slug"];
@@ -68,6 +89,107 @@ function FdTool() {
   );
 }
 
+type Fields = Record<string, string>;
+/** Boxes on the left, the answer on the right. */
+function useBoxes<T extends Fields>(initial: T, id: string) {
+  const [v, setV] = useState(initial);
+  const box = (k: keyof T & string, label: string, hint?: string) => <Field id={`${id}-${k}`} label={label} hint={hint}>{(a) => <Input {...a} inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</Field>;
+  const n = (k: keyof T & string) => (v[k].trim() === "" ? 0 : num(v[k]));
+  return { v, set: (k: keyof T & string, x: string) => setV({ ...v, [k]: x }), box, n };
+}
+const Split = ({ left, right }: { left: ReactNode; right: ReactNode }) => <div className="grid gap-6 lg:grid-cols-2"><div className="grid content-start gap-4 sm:grid-cols-2">{left}</div><div aria-live="polite" className="num rounded-xl bg-muted p-5">{right}</div></div>;
+const Row = ({ k, v, strong }: { k: ReactNode; v: ReactNode; strong?: boolean }) => <><dt>{k}</dt><dd className={strong ? "text-right font-semibold" : "text-right font-medium"}>{v}</dd></>;
+const Rows = ({ children }: { children: ReactNode }) => <dl className="mt-5 grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">{children}</dl>;
+const Big = ({ label, children }: { label: string; children: ReactNode }) => <><p className="text-muted-foreground">{label}</p><p className="mt-1 text-4xl font-semibold leading-tight sm:text-5xl">{children}</p></>;
+const span = (m: number) => (m < 24 ? `${m} month${m === 1 ? "" : "s"}` : `${(m / 12).toFixed(1)} years`);
+
+function GoldTool() {
+  const f = useBoxes({ grams: "10", rate: "10000", making: "12", stones: "", pieces: "1", billed: "", carat: "22", makingIs: "percent" }, "gb");
+  const [g, rate, making, stones, pieces] = (["grams", "rate", "making", "stones", "pieces"] as const).map(f.n);
+  const ok = g > 0 && g <= 100_000 && rate > 0 && making >= 0 && stones >= 0 && pieces >= 0;
+  const r = ok ? goldBill({ grams: g, carat: Number(f.v.carat), ratePerGram: rate, making, makingIs: f.v.makingIs as "percent", stones, pieces, billed: f.v.billed.trim() ? f.n("billed") : null }) : null;
+  return (
+    <Split left={<>
+      {f.box("grams", "Gold weight (grams)", "Net weight, without stones")}
+      <Field id="gb-carat" label="Purity">{(a) => <Select {...a} value={f.v.carat} onChange={(e) => f.set("carat", e.target.value)}>{["24", "22", "20", "18", "14"].map((c) => <option key={c} value={c}>{c} carat</option>)}</Select>}</Field>
+      {f.box("rate", "Shop's rate for that purity (₹ a gram)", "Example figure. Ask for today's")}
+      <Field id="gb-is" label="Making charge is">{(a) => <Select {...a} value={f.v.makingIs} onChange={(e) => f.set("makingIs", e.target.value)}><option value="percent">a % of the gold value</option><option value="gram">₹ for each gram</option><option value="flat">one amount (₹)</option></Select>}</Field>
+      {f.box("making", "Making charge", "Include any wastage")}
+      {f.box("stones", "Stones, if any (₹)")}
+      {f.box("pieces", "Hallmarked pieces", `₹${GOLD.hallmarkFeeInr} each, plus GST`)}
+      {f.box("billed", "Total on the bill (₹)", "To compare. Leave empty if you have none yet")}
+    </>} right={!r ? <p>Enter the weight and the rate.</p> : <>
+      <Big label="The bill should be about">{exampleInr(r.total)}</Big>
+      {r.over !== null && <p className="mt-2 text-lg font-semibold">{Math.abs(r.over) <= Math.max(50, r.total * 0.002) ? "The bill matches." : r.over > 0 ? <span className="text-rose-700">The bill is {exampleInr(r.over)} higher. Ask what the extra is for.</span> : `The bill is ${exampleInr(-r.over)} lower.`}</p>}
+      <Rows><Row k="Gold" v={exampleInr(r.gold)} /><Row k="Making charge" v={exampleInr(r.making)} />{stones > 0 && <Row k="Stones" v={exampleInr(stones)} />}<Row k={`GST, ${GOLD.gstPct}% of all that`} v={exampleInr(r.gst)} />{r.hallmark > 0 && <Row k="Hallmarking" v={exampleInr(r.hallmark)} />}<Row strong k="Not gold" v={`${exampleInr(r.extra)} (${formatPct(r.extraPct, 0)})`} /></Rows>
+      <p className="mt-4 text-sm">The gold price would have to rise about {formatPct(r.extraPct, 0)} before a shop that pays only for the gold gives you your money back. The piece holds {r.pure.toFixed(2)} g of pure gold.</p>
+    </>} />
+  );
+}
+
+function EmiTool() {
+  const f = useBoxes({ price: "60000", discount: "4000", months: "6", down: "", fee: "199", bank: "15" }, "nc");
+  const [price, discount, months, down, fee, bank] = (["price", "discount", "months", "down", "fee", "bank"] as const).map(f.n);
+  const ok = price > 0 && discount >= 0 && discount < price && Number.isInteger(months) && months >= 1 && months <= 60 && down >= 0 && down < price - discount && fee >= 0 && bank >= 0 && bank <= 60;
+  const r = ok ? emiOrCash({ cash: price - discount, emi: (price - down) / months, months, down, fee, interestGstPct: 18, bankRatePct: bank }) : null;
+  return (
+    <Split left={<>
+      {f.box("price", "Price on EMI (₹)")}{f.box("discount", "Discount you would get for paying at once (₹)", "Cash, UPI or card offers you lose by taking the EMI")}
+      {f.box("months", "Number of EMIs")}{f.box("down", "Down payment (₹)")}
+      {f.box("fee", "Processing fee, with GST (₹)")}{f.box("bank", "Bank's own rate (% a year)", "In the small print. The bank charges 18% GST on this hidden interest")}
+    </>} right={!r ? <p>Check the figures. The discount and down payment must be below the price.</p> : <>
+      <Big label="The real cost, as a yearly rate">{r.extra < 1 ? "Free" : r.yearlyPct === null ? "Very high" : formatPct(r.yearlyPct)}</Big>
+      <p className="mt-2 text-lg font-semibold">{r.extra < 1 ? "It costs no more than paying at once." : `${exampleInr(r.extra)} more than paying at once.`}</p>
+      <Rows><Row k="Paying at once" v={exampleInr(price - discount)} /><Row k={`${months} EMIs of ${exampleInr((price - down) / months)}`} v={exampleInr(price - down)} />{down > 0 && <Row k="Down payment" v={exampleInr(down)} />}<Row k="Processing fee" v={exampleInr(fee)} /><Row k="GST on the bank's interest" v={exampleInr(r.gst)} /><Row strong k="Total with EMI" v={exampleInr(r.total)} /></Rows>
+    </>} />
+  );
+}
+
+function CardTool() {
+  const f = useBoxes({ owed: "50000", rate: "3.5", min: "2", minInr: "200", fixed: "5000" }, "cc");
+  const [owed, rate, min, minInr, fixed] = (["owed", "rate", "min", "minInr", "fixed"] as const).map(f.n);
+  const ok = owed > 0 && owed <= 1e8 && rate > 0 && rate <= 6 && min > 0 && min <= 100 && minInr >= 0 && fixed > 0;
+  const d = { owed, monthlyPct: rate, gstPct: 18, minPct: min, minInr, fixed };
+  const [a, b] = ok ? [cardMinimum(d), cardFixed(d)] : [null, null];
+  return (
+    <Split left={<>
+      {f.box("owed", "Balance on the card (₹)")}{f.box("rate", "Interest a month (%)", "On your statement. Often 3% to 3.75%")}
+      {f.box("min", "Minimum due: share of the balance (%)", "On top of that month's interest")}{f.box("minInr", "Never less than (₹)")}
+      {f.box("fixed", "Or pay this much every month (₹)")}
+    </>} right={!a || !b ? <p>Check the figures.</p> : <>
+      <Big label="Paying only the minimum takes">{a.months === null ? "Over 100 years" : span(a.months)}</Big>
+      <p className="mt-2 text-lg font-semibold">{exampleInr(a.interest)} in interest and GST, on {exampleInr(owed)} owed.</p>
+      <Rows><Row k={`Paying ${exampleInr(fixed)} a month`} v={b.months === null ? "Never clears" : span(b.months)} strong />{b.months !== null && <><Row k="Interest and GST that way" v={exampleInr(b.interest)} /><Row k="Saved" v={exampleInr(Math.max(0, a.interest - b.interest))} strong /></>}<Row k="Yearly rate, with GST" v={formatPct(cardYearlyPct(d), 0)} /></Rows>
+      {b.months === null && <p className="mt-3 text-sm text-rose-700">That amount does not cover the month&apos;s interest of {exampleInr((owed * rate * 1.18) / 100)}.</p>}
+      <p className="mt-4 text-sm">This assumes no new spending on the card. While a balance is carried, new purchases usually lose their interest-free days too.</p>
+    </>} />
+  );
+}
+
+function RentTool() {
+  const f = useBoxes({ price: "8000000", down: "2000000", costs: "7", loan: "8.5", loanYears: "20", upkeep: "1", rent: "22000", rise: "5", savings: "5", years: "10", growth: "" }, "rb");
+  const [price, down, costs, loan, loanYears, upkeep, rent, rise, savings, years] = (["price", "down", "costs", "loan", "loanYears", "upkeep", "rent", "rise", "savings", "years"] as const).map(f.n);
+  const ok = price > 0 && down >= 0 && down <= price && [costs, loan, upkeep, rise, savings].every((x) => x >= 0 && x <= 30) && loanYears >= 1 && loanYears <= 40 && Number.isInteger(years) && years >= 1 && years <= 40 && rent > 0;
+  const r = ok ? rentOrBuy({ price, down, costsPct: costs, loanPct: loan, loanYears, upkeepPct: upkeep, rent, rentRisePct: rise, savingsPct: savings, years }) : null;
+  const g = f.v.growth.trim() ? f.n("growth") : null;
+  const gap = r && g !== null && g > -50 && g < 50 ? r.homeAt(g) - r.renter : null;
+  return (
+    <Split left={<>
+      {f.box("price", "Home price (₹)")}{f.box("rent", "Rent for a similar home (₹ a month)")}
+      {f.box("down", "Down payment (₹)")}{f.box("costs", "Stamp duty, registration and moving in (%)")}
+      {f.box("loan", "Home loan rate (% a year)")}{f.box("loanYears", "Loan for (years)")}
+      {f.box("upkeep", "Upkeep and property tax (% of price a year)")}{f.box("rise", "Rent goes up each year by (%)")}
+      {f.box("savings", "What your savings earn, after tax (%)", "About what a deposit leaves")}{f.box("years", "You would stay for (years)")}
+      {f.box("growth", "Test a yearly rise in home prices (%)", "Your own guess, if you want one")}
+    </>} right={!r ? <p>Check the figures. The down payment cannot be above the price.</p> : <>
+      <Big label={`Over ${years} years, buying comes out ahead only if home prices rise more than`}>{formatPct(Math.max(-99, r.breakEvenPct))} <span className="text-2xl">a year</span></Big>
+      {gap !== null && <p className="mt-2 text-lg font-semibold">{Math.abs(gap) < price * 0.005 ? `At ${formatPct(g!)} the two end about level.` : `At ${formatPct(g!)} ${gap > 0 ? "buying" : "renting"} ends ${exampleInr(Math.abs(gap))} ahead.`}</p>}
+      <Rows><Row k="Buying, a month at first" v={exampleInr(r.firstOwn)} /><Row k="Renting, a month at first" v={exampleInr(rent)} /><Row k={`Rent paid over ${years} years`} v={exampleInr(r.rentPaid)} /><Row k="The renter would have saved" v={exampleInr(r.renter)} strong /><Row k="Loan still owed by the buyer" v={exampleInr(r.owed)} strong /></Rows>
+      <p className="mt-4 text-sm">Whoever pays less in a month is assumed to save the difference. If you would spend it instead, buying looks better than this. Selling costs and tax on the sale are not counted. A home is also a place to live, which no sum can price.</p>
+    </>} />
+  );
+}
+
 const MORE: Record<Slug, readonly [string, ReactNode][]> = {
   "fd-after-tax": [
     ["How is FD interest taxed in India?", "All of it is added to your income and taxed at your slab, every year, even if the bank pays you only at the end. There is no separate lower rate for holding a deposit longer."],
@@ -80,6 +202,30 @@ const MORE: Record<Slug, readonly [string, ReactNode][]> = {
     ["Which figures should I copy?", "The yearly premium, how long you pay it, the maturity year and the maturity amount. A benefit illustration shows two cases, 4% and 8%. Try both. Neither is a promise."],
     ["Is the maturity amount tax-free?", "Often, but not always. It depends on when the policy began, how the premium compares with the sum assured, and the total premium you pay in a year. The result above says which rule applies."],
     ["Should I stop a policy I already have?", "This page cannot tell you that. Leaving early usually means a deduction and always ends the life cover. Ask the insurer for the surrender value in writing first."],
+  ],
+  "gold-bill-check": [
+    ["Is GST on making charges 3% or 5%?", "For a finished piece from a shop, it is 3% on the whole bill, making charges included. That is the tax department's own answer. The 5% rate applies when you hand over your gold and pay only for the work."],
+    ["What should the bill show?", "Net gold weight, purity, the day's rate, the making charge, stones on a separate line, GST and the hallmarking charge. Stones weighed as gold are a common way to overcharge."],
+    ["How do I check the hallmark?", "Look for the BIS mark, the purity (such as 22K916) and a six-character HUID code. Type the code into the BIS Care app before you pay."],
+    ["What do I get back when I sell?", "Usually the value of the gold at that day's buying rate. Making charges and GST do not come back, and some shops deduct a little more. Ask for the buy-back terms in writing."],
+  ],
+  "no-cost-emi": [
+    ["How can a bank lend for nothing?", "It does not. The seller usually takes the interest off the price, and the bank then charges it to you. What you lose is any discount that was only for paying at once."],
+    ["Why is there GST at all?", "The bank still charges interest inside the EMI, and GST of 18% applies to that interest. It appears on your card statement, not at the shop."],
+    ["Why is the yearly rate so high?", "You repay a little each month, so on average you borrow only about half the amount. A small extra cost on half the money for a few months is a large yearly rate."],
+    ["What else can go wrong?", "A missed EMI brings card interest and a late fee. Returning the item may not refund the processing fee or the GST."],
+  ],
+  "credit-card-cost": [
+    ["Why does the balance hardly fall?", "Most of the minimum is that month's interest and the GST on it. Only a small share goes towards what you spent."],
+    ["What does 3.5% a month mean in a year?", "With GST and monthly compounding it is over 60% a year. Few other ordinary loans cost as much."],
+    ["Does paying the minimum protect my credit score?", "It avoids being marked late. A balance that stays high for months can still pull the score down."],
+    ["What if I cannot clear it?", "Ask the bank to convert the balance into EMIs, and compare that rate with a personal loan. Both usually cost far less than carrying the balance. Stop using the card until it is cleared."],
+  ],
+  "rent-or-buy": [
+    ["Why not just compare rent with the EMI?", "Part of an EMI repays the loan and stays yours, while part is interest that does not. Upkeep, stamp duty and what the down payment could have earned also count."],
+    ["What does the answer mean?", "It is the yearly rise in home prices at which both choices leave you equally well off. If your own guess is lower, renting is ahead on these figures."],
+    ["Does staying longer change it?", "Often a lot. Stamp duty and moving costs are paid once, so a short stay makes them expensive."],
+    ["Are tax benefits counted?", "No. The deduction for home loan interest on a home you live in applies only under the old regime, and it is limited."],
   ],
   "scam-check": [
     ["I have already paid. What now?", <>Call <a className="font-semibold underline underline-offset-4" href="tel:1930">1930</a> at once. The sooner the banks are told, the better the chance of stopping the money. Then file at the national cybercrime portal and tell your own bank.</>],
@@ -100,10 +246,10 @@ export function ToolPage({ slug, today }: { slug: Slug; today: string }) {
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <section aria-label={page.nav} className="rounded-2xl border bg-card p-5 shadow-lift sm:p-7">
-          {slug === "fd-after-tax" ? <FdTool /> : slug === "lic-policy-return" ? <PolicyChecker settings={DEFAULT_SETTINGS} today={today} /> : <ScamCheck />}
+          {slug === "fd-after-tax" ? <FdTool /> : slug === "lic-policy-return" ? <PolicyChecker settings={DEFAULT_SETTINGS} today={today} /> : slug === "gold-bill-check" ? <GoldTool /> : slug === "no-cost-emi" ? <EmiTool /> : slug === "credit-card-cost" ? <CardTool /> : slug === "rent-or-buy" ? <RentTool /> : <ScamCheck />}
         </section>
         <div className="mt-10 grid gap-x-12 gap-y-8 md:grid-cols-2">{MORE[slug].map(([q, a]) => <section key={q}><h2 className="text-xl font-semibold">{q}</h2><p className="mt-1.5 text-muted-foreground">{a}</p></section>)}</div>
-        <p className="mt-8 text-sm text-muted-foreground">Tax rules for {TAX_RULES.taxYear}. Nothing you type here is saved or sent.</p>
+        <p className="mt-8 text-sm text-muted-foreground">{slug === "gold-bill-check" ? `GST and hallmarking charges checked in December 2026.` : `Tax rules for ${TAX_RULES.taxYear}.`} Nothing you type here is saved or sent.</p>
         <nav aria-label="More tools" className="mt-10 border-t pt-6"><h2 className="font-semibold">More free tools</h2><ul className="mt-2 flex flex-wrap gap-x-8 gap-y-2">{PAGES.filter((p) => p.slug !== slug).map((p) => <li key={p.slug}><a href={`../${p.slug}/`} className="underline decoration-slate-400 underline-offset-4">{p.nav}</a></li>)}<li><a href="../" className="underline decoration-slate-400 underline-offset-4">Check a whole portfolio</a></li></ul></nav>
       </main>
       <footer className="border-t bg-card px-4 py-3 text-center text-xs leading-snug text-muted-foreground">{DISCLAIMER} <a href="../#privacy" className="font-semibold text-foreground underline underline-offset-2">Privacy</a></footer>

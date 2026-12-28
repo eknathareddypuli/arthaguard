@@ -10,6 +10,7 @@ import { taxEvents } from "@/lib/advanceTax";
 import { calendarEvents, changeBetween, toIcs } from "@/lib/money";
 import type { Holding, Portfolio, PortfolioAnalysis, Snapshot } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MoneyLine } from "./Lines";
 import { bucketName } from "./shared";
 
 export const saveBackup = (p: Portfolio, today: string) => download(`arthaguard-backup-${today}.json`, [toBackup(p)], "application/json");
@@ -46,10 +47,11 @@ export function ThenAndNow({ history, today }: { history: readonly Snapshot[]; t
   return (
     <Card>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><CardTitle>Then and now</CardTitle><CardDescription>One quiet record a month, kept in this browser.</CardDescription></div>
+        <div><CardTitle>Then and now</CardTitle><CardDescription>One quiet record a month, kept in this browser. Net worth, after loans.</CardDescription></div>
         <Field id="tn" label="Compare with" className="w-52">{(a) => <Select {...a} value={then.month} onChange={(e) => setPick(e.target.value)}>{[...past].reverse().map((s) => <option key={s.month} value={s.month}>{monthName(s)}</option>)}</Select>}</Field>
       </div>
       <p className="num mt-5 text-2xl font-semibold">{formatInr(then.value - then.owed)} <span className="text-base font-normal text-muted-foreground">on {formatDate(then.on)}, then</span> {formatInr(now.value - now.owed)} <span className="text-base font-normal text-muted-foreground">{nowText}</span></p>
+      {history.length >= 3 && <MoneyLine points={history.map((s) => ({ date: s.on, value: s.value - s.owed }))} label={`Net worth over ${history.length} monthly records, from ${formatInr(history[0].value - history[0].owed)} to ${formatInr(now.value - now.owed)}`} />}
       <dl className="num mt-4 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
         <dt>Money you put in or took out</dt><dd className="text-right font-medium"><Signed n={c.added} /></dd>
         <dt>Prices and interest</dt><dd className="text-right font-medium"><Signed n={c.growth} /></dd>

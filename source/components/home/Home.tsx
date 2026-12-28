@@ -104,6 +104,10 @@ const TOOLS = [
   ["fd-after-tax", "What does my FD leave after tax?", "Your slab and inflation, taken off the bank's number."],
   ["lic-policy-return", "What does my LIC policy earn?", "The yearly return hidden in the quote."],
   ["scam-check", "Is this offer a scam?", "Seven warning signs, then the official places to verify."],
+  ["gold-bill-check", "Is this gold bill right?", "Weight, making charge, GST and hallmarking, line by line."],
+  ["no-cost-emi", "Is no-cost EMI really free?", "The lost discount and fees, as a yearly rate."],
+  ["credit-card-cost", "What does the minimum payment cost?", "The months and the interest on a card balance."],
+  ["rent-or-buy", "Rent or buy?", "How much home prices must rise for buying to come out ahead."],
 ];
 const QUESTIONS = [
   ["Is this investment advice?", "No. ArthaGuard explains risks and works out numbers. It never tells you what to buy or sell, and it is not a SEBI-registered Investment Adviser. For a decision that matters, speak to one."],
@@ -219,7 +223,7 @@ export function Home({ prices, today, strip, onOwn, onSample }: Props) {
           </Section>
 
           <Section title="Only have one question?" lead="These work on their own. Send the link to anyone.">
-            <ul className="mt-8 grid gap-x-10 md:grid-cols-3">
+            <ul className="mt-8 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
               {TOOLS.map(([slug, h, b]) => <li key={slug} className="border-t py-5"><a href={`${slug}/`} className="group block"><h3 className="text-xl font-semibold underline decoration-slate-400 underline-offset-4 group-hover:decoration-current">{h}</h3><p className="mt-1.5 max-w-[36ch] text-muted-foreground">{b}</p></a></li>)}
             </ul>
           </Section>

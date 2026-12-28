@@ -40,7 +40,7 @@ export function ShareMix({ holdings, analysis, today, onPrices }: Props) {
 }
 
 /** One box a share. Those left as they are keep their old date. */
-function PriceUpdate({ shares, today, onSave, onClose }: { shares: Share[]; today: string; onSave(h: Share[]): void; onClose(): void }) {
+export function PriceUpdate({ shares, today, onSave, onClose }: { shares: Share[]; today: string; onSave(h: Share[]): void; onClose(): void }) {
   const [v, setV] = useState<Record<string, string>>({});
   // Bought more than once: one price covers every purchase of that share.
   const first = (s: Share) => shares.find((x) => nameKey(x.name) === nameKey(s.name))!.id;
