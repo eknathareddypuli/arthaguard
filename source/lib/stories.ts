@@ -13,7 +13,7 @@ export const SCENARIOS: readonly { id: string; label: string; shock: Shock }[] =
 ];
 
 /** Rough share of each fund type held in company shares. */
-const FUND_SHARES: Record<MfCategory, number> = { "Large Cap": 1, "Flexi Cap": 1, "Mid Cap": 1, "Small Cap": 1, "Equity Hybrid": 0.7, "Other Hybrid": 0.3, Debt: 0 };
+export const FUND_SHARES: Record<MfCategory, number> = { "Large Cap": 1, "Flexi Cap": 1, "Mid Cap": 1, "Small Cap": 1, "Equity Hybrid": 0.7, "Other Hybrid": 0.3, Debt: 0 };
 
 export function fallPct(h: Holding, s: Shock): number {
   switch (h.bucket) {

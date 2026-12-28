@@ -59,6 +59,10 @@ ${about(TITLE, DESCRIPTION, URL_, "share.jpg")}
 <script type="application/json" id="arthaguard-rates">
 ${read("lib/rates.json").trim()}
 </script>
+<!-- BUDGET: after the Budget speech, put the date in writtenOn and add one entry a change. The README has an example. -->
+<script type="application/json" id="arthaguard-budget">
+${read("lib/budget.json").trim()}
+</script>
 ${THEME}
 <style>${fonts}${css}</style>
 </head>

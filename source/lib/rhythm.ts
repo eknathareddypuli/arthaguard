@@ -3,7 +3,8 @@ import { taxEvents, taxYearName, taxYearOf } from "./advanceTax";
 import { addDays, addMonths, daysBetween } from "./dates";
 import { holdingTag } from "./freshness";
 import { fundLots, instalmentsSince } from "./mathEngine";
-import { calendarEvents, changeBetween, emergencyMonths, goalFacts, loanBalance, type CalendarEvent, type Change } from "./money";
+import { calendarEvents, changeBetween, emergencyMonths, goalFacts, linkedGoals, loanBalance, type CalendarEvent, type Change } from "./money";
+import { takenGains } from "./sales";
 import { isShare } from "./shares";
 import type { FixState, IsoDate, Portfolio, PortfolioAnalysis, PriceBook, Snapshot } from "./types";
 
@@ -21,7 +22,7 @@ export function monthNote(p: Portfolio, a: PortfolioAnalysis, today: IsoDate): M
   const until = addDays(today, 45);
   const [was, is] = [then?.flags, now?.flags];
   return {
-    then, now, change: then && now ? changeBetween(then, now) : null,
+    then, now, change: then && now ? changeBetween(then, now, takenGains(p.sales, then.on, now.on)) : null,
     newFlags: was && is ? is.filter((f) => !was.includes(f)) : [], goneFlags: was && is ? was.filter((f) => !is.includes(f)) : [],
     ahead: [...calendarEvents(p.holdings, a.holdings, today), ...(p.advanceTax ? taxEvents(today) : [])].filter((e) => e.date <= until).sort((x, y) => (x.date < y.date ? -1 : 1)),
   };
@@ -78,7 +79,7 @@ export function milestones(p: Portfolio, a: PortfolioAnalysis, today: IsoDate): 
     const paid = 1 - loanBalance(l, today) / l.first;
     for (const n of [25, 50, 75, 100]) add(`loan-${l.id}-${n}`, n === 100 ? `${l.name} fully repaid` : `${l.name} ${n}% repaid`, (paid * 100) / n, `${Math.max(0, paid * 100).toFixed(0)}% repaid`);
   }
-  for (const g of p.goals ?? []) {
+  for (const g of linkedGoals(p.goals, a)) {
     const f = goalFacts(g, p.settings.inflationPct, today);
     for (const n of [25, 50, 75, 100]) add(`goal-${g.id}-${n}`, n === 100 ? `${g.name} fully set aside` : `${g.name} ${n}% set aside`, f.readyPct / n, `${f.readyPct.toFixed(0)}% of what it would cost then`);
   }
@@ -117,7 +118,7 @@ export function yearNote(p: Portfolio, year: number, today: IsoDate): YearNote |
   const from = [...h].reverse().find((s) => s.month === `${year}-03`) ?? inside[0];
   const to = inside[inside.length - 1];
   if (!from || !to || from.month === to.month) return null;
-  const change = changeBetween(from, to);
+  const change = changeBetween(from, to, takenGains(p.sales, from.on, to.on));
   const biggest = [...change.buckets].sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0] ?? null;
   const spends = (p.spends ?? []).filter((s) => s.month >= start && s.month <= end);
   return {

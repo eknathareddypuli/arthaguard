@@ -1,6 +1,6 @@
 /** Loans, emergency months, goals, snapshots and the backup reminder. Pure: today is always passed in. */
 import { addDays, addMonths, daysBetween, monthsBetween, yearsBetween } from "./dates";
-import type { Goal, Holding, HoldingValuation, IsoDate, Loan, Portfolio, PortfolioAnalysis, Snapshot } from "./types";
+import type { BucketId, Goal, Holding, HoldingValuation, IsoDate, Loan, Portfolio, PortfolioAnalysis, Snapshot } from "./types";
 
 /** Owed today: monthly interest added, EMI taken off, never below zero. */
 export function loanBalance(l: Loan, today: IsoDate): number {
@@ -78,6 +78,26 @@ export function goalFacts(g: Goal, inflationPct: number, today: IsoDate): GoalFa
   return { years, futureCost, addedByInflation: futureCost - g.costToday, gap, perMonth: months > 0 ? gap / months : null, readyPct: Math.min(100, (g.saved / futureCost) * 100) };
 }
 
+/** Goals with the holdings linked to them counted at today's value. A link to a holding that is gone counts nothing. */
+export function linkedGoals(goals: readonly Goal[] | undefined, a: Pick<PortfolioAnalysis, "holdings">): Goal[] {
+  const value = new Map(a.holdings.map((v) => [v.id, v.value]));
+  return (goals ?? []).map((g) => (g.links?.length ? { ...g, saved: g.saved + g.links.reduce((s, l) => s + ((value.get(l.id) ?? 0) * l.pct) / 100, 0) } : g));
+}
+/** How much of a holding other goals already use, so one rupee is not promised twice. */
+export const pctTaken = (goals: readonly Goal[], holdingId: string, except?: string) => goals.reduce((s, g) => s + (g.id === except ? 0 : (g.links ?? []).filter((l) => l.id === holdingId).reduce((t, l) => t + l.pct, 0)), 0);
+
+/** Interest a loan cost between 1 April and 31 March. Months before the typed balance are worked back from it. */
+export function loanInterestInYear(l: Loan, year: number): number {
+  const r = l.ratePct / 1200;
+  const before = monthsBetween(`${year}-04-01`, l.asOf);
+  let owed = l.outstanding;
+  if (before > 0) for (let i = 0; i < before; i++) owed = (owed + l.emi) / (1 + r);
+  else owed = loanBalance(l, `${year}-04-01`);
+  let interest = 0;
+  for (let i = 0; i < 12 && owed > 0; i++) { interest += owed * r; owed = Math.max(0, owed * (1 + r) - l.emi); }
+  return interest;
+}
+
 /* ---------- snapshots ---------- */
 
 export function snapshotOf(a: PortfolioAnalysis, owed: number, today: IsoDate, flags?: string[]): Snapshot {
@@ -93,14 +113,15 @@ export const withSnapshot = (history: readonly Snapshot[] | undefined, s: Snapsh
 
 export interface Change { value: number; added: number; growth: number; owed: number }
 /** Splits a change into money put in or taken out, and everything else (prices and interest). */
-export function changeBetween(then: Snapshot, now: Snapshot): Change & { buckets: { bucket: Snapshot["buckets"][number]["bucket"]; value: number; added: number; growth: number }[] } {
-  const diff = (a: { value: number; invested: number } | undefined, b: { value: number; invested: number } | undefined) => {
+/** `gains` holds profit already taken out by sales. Without it, selling at a profit would look like a fall in prices. */
+export function changeBetween(then: Snapshot, now: Snapshot, gains: Partial<Record<BucketId, number>> = {}): Change & { buckets: { bucket: Snapshot["buckets"][number]["bucket"]; value: number; added: number; growth: number }[] } {
+  const diff = (a: { value: number; invested: number } | undefined, b: { value: number; invested: number } | undefined, gain: number) => {
     const value = (b?.value ?? 0) - (a?.value ?? 0);
-    const added = (b?.invested ?? 0) - (a?.invested ?? 0);
+    const added = (b?.invested ?? 0) - (a?.invested ?? 0) - gain;
     return { value, added, growth: value - added };
   };
   const ids = [...new Set([...then.buckets, ...now.buckets].map((b) => b.bucket))];
-  return { ...diff(then, now), owed: now.owed - then.owed, buckets: ids.map((bucket) => ({ bucket, ...diff(then.buckets.find((b) => b.bucket === bucket), now.buckets.find((b) => b.bucket === bucket)) })) };
+  return { ...diff(then, now, Object.values(gains).reduce((s, g) => s + g, 0)), owed: now.owed - then.owed, buckets: ids.map((bucket) => ({ bucket, ...diff(then.buckets.find((b) => b.bucket === bucket), now.buckets.find((b) => b.bucket === bucket), gains[bucket] ?? 0) })) };
 }
 
 /* ---------- backup ---------- */

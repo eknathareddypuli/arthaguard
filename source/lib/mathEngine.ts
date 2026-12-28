@@ -2,6 +2,7 @@
  * Deterministic maths engine. Pure functions: no I/O and no clock reads.
  * "Today" and prices are always passed in, so every result is reproducible.
  */
+import { exemptionUsed } from "./sales";
 import { addMonths, daysBetween, minDate, monthsBetween, yearsBetween } from "./dates";
 import { NEAR_MATURITY_DAYS, RISK_THRESHOLDS, TAX_RULES } from "./taxRules";
 import type {
@@ -541,7 +542,7 @@ const weighted = <T extends { value: number }>(xs: readonly T[], f: (x: T) => nu
 };
 
 /** Share of long-term equity gains left taxable after the yearly ₹1.25L exemption. */
-export function ltcgTaxableShare(funds: readonly MutualFundHolding[], prices: PriceBook, today: IsoDate, others: readonly OtherHolding[] = []): number {
+export function ltcgTaxableShare(funds: readonly MutualFundHolding[], prices: PriceBook, today: IsoDate, others: readonly OtherHolding[] = [], /** Exemption already used by sales this tax year. */ used = 0): number {
   const gains = sum(funds, (f) => Math.max(0, sum(
     fundLots(f, fundValue(f, prices).value, today).filter((l) => fundTaxClass(f.category, l.date, today) === "equityLong"),
     (l) => l.value - l.invested,
@@ -550,7 +551,7 @@ export function ltcgTaxableShare(funds: readonly MutualFundHolding[], prices: Pr
       ? Math.max(0, o.currentValue - o.invested)
       : 0,
   );
-  return gains > 0 ? Math.max(0, gains - TAX_RULES.equity.annualExemptionInr) / gains : 0;
+  return gains > 0 ? Math.max(0, gains - Math.max(0, TAX_RULES.equity.annualExemptionInr - used)) / gains : 0;
 }
 
 /** DICGC cover is per depositor per bank, so deposits are grouped by bank first. */
@@ -628,7 +629,7 @@ export function analyzePortfolio(p: Portfolio, prices: PriceBook, today: IsoDate
   const shares = new Map<Owner, number>();
   const shareOf = (h: Holding) => {
     const o = ownerOf(h);
-    if (!shares.has(o)) shares.set(o, ltcgTaxableShare(sameOwner(funds, h), prices, today, sameOwner(others, h)));
+    if (!shares.has(o)) shares.set(o, ltcgTaxableShare(sameOwner(funds, h), prices, today, sameOwner(others, h), p.sales?.length ? exemptionUsed(p.sales, o, today) : 0));
     return shares.get(o)!;
   };
 

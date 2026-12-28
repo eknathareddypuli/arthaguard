@@ -1,7 +1,7 @@
 // Keeps the last good copy of the site for offline use. Prices are never cached here;
 // the page keeps its own last known prices and labels them.
 const CACHE = "arthaguard-__VERSION__";
-const FILES = ["./", "fd-after-tax/", "lic-policy-return/", "scam-check/", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const FILES = ["./", "fd-after-tax/", "lic-policy-return/", "scam-check/", "gold-bill-check/", "no-cost-emi/", "credit-card-cost/", "rent-or-buy/", "old-or-new-regime/", "fd-ladder/", "break-fd/", "health-policy-check/", "find-lost-money/", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

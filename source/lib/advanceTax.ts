@@ -1,6 +1,7 @@
 /** Advance tax for a salaried person's other income. Rules: Income-tax Act 2025, sections 404 to 425. */
 import { effectiveTaxPct, bankAccrual, ownerOf, settingsFor } from "./mathEngine";
 import type { CalendarEvent } from "./money";
+import type { GainsReport } from "./sales";
 import { TAX_RULES } from "./taxRules";
 import type { BankHolding, Holding, IsoDate, Portfolio, Settings } from "./types";
 
@@ -40,8 +41,8 @@ export interface AdvanceTax {
   parts: { label: string; tax: number }[]; tax: number; afterTds: number; due: boolean;
   rows: { date: IsoDate; pct: number; total: number; left: number; past: boolean }[];
 }
-/** Cess is always added here, because this is money actually payable. */
-export function advanceTax(holdings: readonly Holding[], s: Settings, i: TaxInputs, today: IsoDate): AdvanceTax {
+/** Cess is always added here, because this is money actually payable. With `sold`, What I Sold replaces the three typed gains. */
+export function advanceTax(holdings: readonly Holding[], s: Settings, i: TaxInputs, today: IsoDate, sold?: GainsReport, soldBy?: (day: IsoDate) => number): AdvanceTax {
   const own = settingsFor(s, {});
   const pct = (n: number) => effectiveTaxPct(n, true) / 100;
   const deposits = holdings.filter((h): h is BankHolding => h.bucket === "bank" && ownerOf(h) === "Self").map((h) => ({ label: `${h.bankName} ${h.schemeType}`, amount: interestInYear(h, i.year), slab: h.taxSlabPct ?? own.taxSlabPct })).filter((x) => x.amount > 0);
@@ -49,15 +50,17 @@ export function advanceTax(holdings: readonly Holding[], s: Settings, i: TaxInpu
   const parts = [
     { label: "Interest on your deposits", tax: deposits.reduce((t, x) => t + x.amount * pct(x.slab), 0) },
     { label: "Other income", tax: i.other * pct(own.taxSlabPct) },
+    { label: "Dividends", tax: (i.dividends ?? 0) * pct(own.taxSlabPct) },
+    ...(sold?.rows.length ? sold.parts : [
     { label: "Shares and equity funds sold within a year", tax: i.short * pct(TAX_RULES.equity.shortTermPct) },
     { label: "Shares and equity funds held longer", tax: Math.max(0, i.long - TAX_RULES.equity.annualExemptionInr) * pct(TAX_RULES.equity.longTermPct) },
-    { label: "Crypto gains", tax: i.crypto * pct(TAX_RULES.crypto.gainsPct) },
+    { label: "Crypto gains", tax: i.crypto * pct(TAX_RULES.crypto.gainsPct) }]),
   ];
   const tax = parts.reduce((t, x) => t + x.tax, 0);
-  const afterTds = Math.max(0, tax - i.tds);
+  const afterTds = Math.max(0, tax - i.tds - (sold?.crypto.tds ?? 0));
   const due = !i.senior && afterTds >= ADVANCE_TAX_FROM_INR;
   return {
     interest: deposits, interestTotal, parts, tax, afterTds, due,
-    rows: dueDates(i.year).map((d) => { const total = due ? (afterTds * d.pct) / 100 : 0; return { ...d, total, left: Math.max(0, total - i.paid), past: d.date < today }; }),
+    rows: dueDates(i.year).map((d) => { const owed = sold?.rows.length && soldBy ? Math.max(0, tax - sold.tax - i.tds + soldBy(d.date)) : afterTds; const total = due ? (owed * d.pct) / 100 : 0; return { ...d, total, left: Math.max(0, total - i.paid), past: d.date < today }; }),
   };
 }

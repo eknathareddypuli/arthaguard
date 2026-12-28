@@ -169,7 +169,24 @@ export interface Loan {
 }
 
 /** costToday is what the goal would cost now; inflation is added from there. */
-export interface Goal { id: string; name: string; date: IsoDate; costToday: number; saved: number }
+export interface Goal { id: string; name: string; date: IsoDate; costToday: number; saved: number; /** Holdings set aside for it, and how much of each. `saved` is anything on top. */ links?: { id: string; pct: number }[] }
+
+export const SALE_KINDS = ["Shares or equity fund", "Debt fund", "Hybrid fund", "Gold fund, gold ETF or SGB", "Gold jewellery or coins", "Crypto"] as const;
+export type SaleKind = (typeof SALE_KINDS)[number];
+/** One line of a sale. A sale that covers old and new purchases becomes two, because they are taxed apart. */
+export interface Sale {
+  id: string; kind: SaleKind; name: string; owner?: Owner;
+  on: IsoDate; boughtOn: IsoDate; cost: number; proceeds: number;
+  /** TDS cut by the exchange. Crypto only. */
+  tds?: number;
+  /** Purchases joined into this line. boughtOn is the first of them. */
+  lots?: number;
+  /** Set when it was taken off a listed holding, so the monthly records can tell a gain from money taken out. */
+  tookOff?: { bucket: BucketId; on: IsoDate };
+}
+
+export const MIX_CLASSES = ["shares", "debt", "gold", "crypto"] as const;
+export type MixClass = (typeof MIX_CLASSES)[number];
 
 export interface Snapshot { month: string; on: IsoDate; value: number; invested: number; owed: number; buckets: { bucket: BucketId; value: number; invested: number }[]; /** Cautions above "worth knowing" on that day, by id. */ flags?: string[] }
 
@@ -189,7 +206,13 @@ export interface Portfolio {
   retirement?: { have: number; save: number; years: number; spend: number; before: number; after: number };
   cover?: { life: number; years: number };
   /** Figures for one tax year, named by its first calendar year. */
-  advanceTax?: { year: number; short: number; long: number; crypto: number; other: number; tds: number; paid: number; senior: boolean };
+  advanceTax?: { year: number; short: number; long: number; crypto: number; other: number; tds: number; paid: number; senior: boolean; dividends?: number };
+  sales?: Sale[];
+  /** Losses from earlier tax years, for the year named. */
+  oldLosses?: { year: number; short: number; long: number };
+  /** The split the visitor chose, in per cent. */
+  target?: Record<MixClass, number>;
+  buckets?: { money: number; spend: number; first: number; second: number; g1: number; g2: number };
   /** Where the papers are, by holding or loan id. For the family file. */
   where?: Record<string, string>;
   /** Household spending typed once a month, oldest first. */

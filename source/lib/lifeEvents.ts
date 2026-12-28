@@ -45,7 +45,7 @@ export const LIFE_EVENTS: readonly LifeEvent[] = [
     t("pension", "Tell the bank that pays the pension", "Pension paid after the date has to be returned. A surviving spouse may be entitled to family pension."),
     t("insurance", "Look for policies, including those with cards and accounts", "Some bank accounts, cards and jobs carry cover that nobody mentions."),
     t("bank", "Take the claim forms from each bank", "With a nominee, a bank should settle within 15 days of getting complete papers."),
-    t("find", "Search for forgotten accounts", "RBI's UDGAM site covers old deposits, and SEBI's MITRA covers old mutual funds."),
+    t("find", "Search for forgotten accounts", "Old deposits, shares, policies and PF each have an official search. All of them are free.", "find-lost-money/"),
     t("loans", "Do not pay their loans from your own money yet", "Heirs usually answer only for what they inherit. Ask for the terms in writing first."),
     t("other", "Look after the parent who remains", "Their nominees, access to money and health cover may all have rested on one person."),
     t("tax", "File the last tax return", "A legal heir files it for the part of the year they lived. There is time for this."),

@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { BANK_SCHEME_TYPES, BUCKET_IDS, CRYPTO_VENUES, GOLD_PURITIES, LOAN_KINDS, MF_CATEGORIES, OTHER_KINDS, OWNERS, POLICY_TYPES, SECTORS } from "./types";
-import type { BankHolding, CryptoHolding, Goal, Holding, InsuranceHolding, Loan, MutualFundHolding, OtherHolding, Portfolio, Snapshot } from "./types";
+import { BANK_SCHEME_TYPES, BUCKET_IDS, CRYPTO_VENUES, GOLD_PURITIES, LOAN_KINDS, MF_CATEGORIES, OTHER_KINDS, OWNERS, POLICY_TYPES, SALE_KINDS, SECTORS } from "./types";
+import type { BankHolding, CryptoHolding, Goal, Holding, InsuranceHolding, Loan, MutualFundHolding, OtherHolding, Portfolio, Sale, Snapshot } from "./types";
 import { yearsBetween } from "./dates";
 import { TOKEN_SYMBOLS } from "./tokens";
 
@@ -87,7 +87,11 @@ export const loanSchema = z.object({
   id, kind: z.enum(LOAN_KINDS), name: label, outstanding: money, asOf: isoDate,
   ratePct: z.number({ error: "Enter a rate" }).min(0, "The rate cannot be negative").max(60, "Check this rate: it is above 60%"), emi: zeroUp, owner, first: money.optional(),
 }) satisfies z.ZodType<Loan>;
-export const goalSchema = z.object({ id, name: label, date: isoDate, costToday: money, saved: zeroUp }) satisfies z.ZodType<Goal>;
+export const goalSchema = z.object({ id, name: label, date: isoDate, costToday: money, saved: zeroUp, links: z.array(z.object({ id, pct: z.number().min(0).max(100) })).max(500).optional() }) satisfies z.ZodType<Goal>;
+export const saleSchema = z.object({
+  id, kind: z.enum(SALE_KINDS), name: label, owner, on: isoDate, boughtOn: isoDate, cost: zeroUp, proceeds: zeroUp, tds: zeroUp.optional(), lots: z.number().int().min(1).max(2000).optional(),
+  tookOff: z.object({ bucket: z.enum(BUCKET_IDS), on: isoDate }).optional(),
+}).refine((s) => s.boughtOn <= s.on, { path: ["boughtOn"], message: "This cannot be after the sale" }) satisfies z.ZodType<Sale>;
 const any = z.number().min(-1e13).max(1e13);
 const snapshotSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/), on: isoDate, value: any, invested: any, owed: any,
@@ -106,6 +110,10 @@ export const portfolioSchema: z.ZodType<Portfolio> = z.object({
   events: z.record(z.string().max(40), z.array(z.string().max(40)).max(60)).optional(),
   retirement: z.object({ have: zeroUp, save: zeroUp, years: z.number().min(0).max(70), spend: zeroUp, before: z.number().min(-20).max(30), after: z.number().min(-20).max(30) }).optional(),
   cover: z.object({ life: zeroUp, years: z.number().min(0).max(60) }).optional(),
-  advanceTax: z.object({ year: z.number().int(), short: zeroUp, long: zeroUp, crypto: zeroUp, other: zeroUp, tds: zeroUp, paid: zeroUp, senior: z.boolean() }).optional(),
+  advanceTax: z.object({ year: z.number().int(), short: zeroUp, long: zeroUp, crypto: zeroUp, other: zeroUp, tds: zeroUp, paid: zeroUp, senior: z.boolean(), dividends: zeroUp.optional() }).optional(),
+  sales: z.array(saleSchema).max(5000).optional(),
+  oldLosses: z.object({ year: z.number().int(), short: zeroUp, long: zeroUp }).optional(),
+  target: z.object({ shares: z.number().min(0).max(100), debt: z.number().min(0).max(100), gold: z.number().min(0).max(100), crypto: z.number().min(0).max(100) }).optional(),
+  buckets: z.object({ money: zeroUp, spend: zeroUp, first: z.number().min(0).max(40), second: z.number().min(0).max(40), g1: z.number().min(-20).max(30), g2: z.number().min(-20).max(30) }).optional(),
   where: z.record(z.string().max(80), label).optional(), exportedOn: isoDate.optional(), remindAfter: isoDate.optional(),
 });

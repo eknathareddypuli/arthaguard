@@ -268,3 +268,22 @@ export function mergeFunds(existing: readonly Holding[], incoming: readonly Mutu
   }
   return { holdings, added, updated };
 }
+
+export interface FundMatch { id: string; name: string; state: "new" | "same" | "different"; units: [number | null, number] | null; paid: [number, number] | null }
+/** The statement against what was already listed, before anything changes. */
+export function compareFunds(existing: readonly Holding[], incoming: readonly MutualFundHolding[]): { rows: FundMatch[]; missing: string[] } {
+  const mine = existing.filter((h): h is MutualFundHolding => h.bucket === "mutualFund" && !h.id.startsWith("s-"));
+  const seen = new Set<string>();
+  const near = (a: number, b: number, slack: number) => Math.abs(a - b) <= Math.max(slack, Math.abs(b) * 0.002);
+  const rows = incoming.map((f): FundMatch => {
+    const old = mine.filter((h) => ownerOf(h) === ownerOf(f) && (f.amfiCode && h.amfiCode ? h.amfiCode === f.amfiCode : plain(h.schemeName) === plain(f.schemeName)));
+    old.forEach((h) => seen.add(h.id));
+    if (!old.length) return { id: f.id, name: f.schemeName, state: "new", units: null, paid: null };
+    const units = old.some((h) => h.units === null) ? null : old.reduce((s, h) => s + h.units!, 0);
+    const paid = old.reduce((s, h) => s + h.invested, 0);
+    const [u, p] = [units === null || near(units, f.units ?? 0, 0.01), near(paid, f.invested, 1)];
+    return { id: f.id, name: f.schemeName, state: u && p ? "same" : "different", units: u ? null : [units, f.units ?? 0], paid: p ? null : [paid, f.invested] };
+  });
+  const owner = incoming[0] ? ownerOf(incoming[0]) : null;
+  return { rows, missing: mine.filter((h) => ownerOf(h) === owner && !seen.has(h.id)).map((h) => h.schemeName) };
+}
