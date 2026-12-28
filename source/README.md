@@ -24,6 +24,10 @@ Upload everything in `site/` to the root of the GitHub Pages repo.
 
 Folders that start with a dot are hidden on many computers and easy to miss when uploading. If `.github` is not in the repo, choose **Add file > Create new file** on GitHub, name it `.github/workflows/daily-prices.yml`, and paste in the text of `daily-prices-copy.txt`. The site works without it.
 
+## Privacy page
+
+It lives at `/#privacy` and is linked from the footer of every page. To show a contact email, open `index.html` on GitHub, find the line marked CONTACT near the top, and type the address between the empty quotes. Turning on any analytics, Cloudflare Web Analytics included, makes the page untrue, so change `components/dashboard/PrivacyPage.tsx` and the date in `lib/privacy.ts` first. Nobody has checked the page against the DPDP Act.
+
 ## Update the rates (no build needed)
 
 Small savings rates change every quarter and bank FD rates more often. Open `index.html` on GitHub, find the block marked `RATES` near the top, change the numbers and dates, and commit. Keep the quotes and commas. If the block has a mistake, the site uses its built-in rates. Make the same change in `lib/rates.json` so the next build keeps it.
@@ -79,7 +83,7 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 
 - **Prices**: CoinGecko's keyless limit is about 5 calls a minute per IP address. When a source fails, the newer of the last known price and the daily file is shown, with its time.
 - **NAVs** come out once a working day. mfapi.in lets a browser read them only through its dated address (`?startDate=&endDate=`), not `/latest`. A NAV turns amber after three working days without a new one, which allows for a holiday.
-- **Gold** is the international price from xaus.com, before Indian duty and GST. That source asks for a link, shown in the Privacy window and the home page's source list.
+- **Gold** is the international price from xaus.com, before Indian duty and GST. That source asks for a link, shown in the home page's source list.
 - **Old values**: tokens after 1 hour, gold after 36 hours, typed values after 90 days.
 - **High rate caution**: more than 1 point above the middle rate of the listed banks for that term.
 - **Emergency money**: savings, debt funds, and deposits maturing within 30 days. Fixed deposits that could be broken early are not counted.

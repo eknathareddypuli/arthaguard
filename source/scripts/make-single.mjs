@@ -41,6 +41,8 @@ const html = `<!doctype html>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/svg+xml" href="${icon}">
+<!-- CONTACT: put an email address between the last two quotes to show it on the privacy page. -->
+<meta name="arthaguard-contact" content="">
 <!-- RATES: edit the numbers below on GitHub to update them. Keep the quotes, commas and dates in the same form. -->
 <script type="application/json" id="arthaguard-rates">
 ${read("lib/rates.json").trim()}
