@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatInr, formatPct } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { Clock } from "lucide-react";
 import { TAX_SLABS, type PortfolioAnalysis, type Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { RiskBadge, Rolling } from "./shared";
@@ -17,14 +18,18 @@ const Stat = ({ label, note, className, children }: { label: string; note: React
   </div>
 );
 
-export function SummaryBar({ analysis }: { analysis: PortfolioAnalysis }) {
+export function SummaryBar({ analysis, oldCount }: { analysis: PortfolioAnalysis; oldCount: number }) {
   const m = analysis.metrics;
   const invested = analysis.buckets.reduce((s, b) => s + b.invested, 0);
   const real = Number(m.realReturnPct.toFixed(1));
   return (
     <Card className="p-0 sm:p-0" aria-label="Summary">
       <dl className="grid grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:divide-x">
-        <Stat className="col-span-2 border-b lg:col-span-1 lg:border-b-0" label={t("Total net worth")} note={<span className="num">{formatInr(invested)} put in</span>}>
+        <Stat className="col-span-2 border-b lg:col-span-1 lg:border-b-0" label={t("Total net worth")} note={<span className="num block space-y-1">
+          <span className="block">{formatInr(invested)} put in</span>
+          {analysis.day && <span className="block"><span className={cn("font-medium", analysis.day.changeInr < -0.5 ? "text-rose-700" : analysis.day.changeInr > 0.5 && "text-emerald-700")}>{analysis.day.changeInr < 0 ? "-" : "+"}{formatInr(Math.abs(analysis.day.changeInr))}</span> since the last prices of {analysis.day.count} holding{analysis.day.count === 1 ? "" : "s"}</span>}
+          {oldCount > 0 && <a href="#holdings" onClick={(e) => { e.preventDefault(); document.getElementById("holdings")?.scrollIntoView(); }} className="flex items-center gap-1.5 font-medium text-amber-800 underline decoration-amber-500 underline-offset-4"><Clock aria-hidden className="size-3.5" />Includes {oldCount} old {oldCount === 1 ? "value" : "values"}</a>}
+        </span>}>
           <span className="text-5xl tracking-tight sm:text-6xl lg:text-5xl xl:text-6xl"><Rolling value={m.totalValueInr} format={formatInr} /></span>
         </Stat>
         <Stat className="border-r" label={t("Weighted post-tax yield")} note={<span className="num">{formatPct(m.preTaxYieldPct)} before tax</span>}>

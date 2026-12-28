@@ -1,9 +1,10 @@
 "use client";
-import { LoaderCircle, Lock, X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
+import { swapCautions } from "@/lib/cautions";
 import { ASSET_TYPES, postTaxRate } from "@/lib/catalog";
 import { compareSwitch, exitFacts, pastFromPrices, pastFromRate, type PastRow } from "@/lib/compare";
 import { addMonths, monthsBetween } from "@/lib/dates";
@@ -13,6 +14,7 @@ import { categoryOf, errorText, fundHistory, navOn, topCoins, type Coin, type Fu
 import { effectiveTaxPct } from "@/lib/mathEngine";
 import { RATES } from "@/lib/rates";
 import type { Holding, HoldingValuation, PortfolioAnalysis, Settings } from "@/lib/types";
+import { CautionList } from "./Cautions";
 import { DataTable, type Column } from "./DataTable";
 import { FundSearch } from "./FundSearch";
 import { Rich } from "./Rich";
@@ -49,6 +51,7 @@ function SwapCheck({ holdings, analysis, settings, today }: Props) {
   const n = parse(years);
   const facts = exitFacts(h, v, holdings, settings, today);
   const altRate = postTaxRate(alt, inRange(n, 0.5, 40) ? n : 5, settings);
+  const stops = swapCautions(h, v, alt, inRange(n, 0.5, 40) ? n : 5, facts, today);
   const cost = mine.cost ?? String(facts.costPct);
   const stay = mine.stay ?? (facts.stayPct === null ? "" : facts.stayPct.toFixed(1));
   const move = mine.move ?? (altRate === null ? "" : altRate.toFixed(1));
@@ -69,7 +72,13 @@ function SwapCheck({ holdings, analysis, settings, today }: Props) {
         <Field id="w-cost" label="Exit cost (% of value)" hint="Penalty, exit load or charges">{(a) => <Input {...a} inputMode="decimal" value={cost} onChange={set("cost")} />}</Field>
       </div>
 
-      {facts.blocked && <p className="mt-4 flex items-start gap-2 rounded-md bg-amber-100 px-3 py-2 text-amber-950"><Lock aria-hidden className="mt-1 size-4 shrink-0" />{facts.blocked} The figures below only show the maths.</p>}
+      {stops.length > 0 && (
+        <section aria-label="Stop and check" aria-live="polite" className="mt-5 rounded-xl border border-amber-500 bg-amber-100 p-4 text-amber-950">
+          <h3 className="font-semibold">{facts.blocked ? "Stop: this cannot normally be done yet" : "Stop and check first"}</h3>
+          <CautionList className="mt-2" items={stops} />
+          {facts.blocked && <p className="mt-2 text-sm">The figures below only show the maths.</p>}
+        </section>
+      )}
 
       <div aria-live="polite" className="mt-4 rounded-lg bg-muted p-5">
         {v.value <= 0 ? <p>This holding has no value today, so there is nothing to compare.</p>
@@ -86,7 +95,7 @@ function SwapCheck({ holdings, analysis, settings, today }: Props) {
           )}
       </div>
 
-      <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Side by side facts">
+      <div className="mt-4 relative overflow-x-auto" tabIndex={0} role="region" aria-label="Side by side facts">
         <table className="w-full min-w-[26rem] text-sm">
           <thead><tr className="border-b text-left"><td /><th scope="col" className="px-3 py-2">{v.label}</th><th scope="col" className="px-3 py-2">{alt.name}</th></tr></thead>
           <tbody>

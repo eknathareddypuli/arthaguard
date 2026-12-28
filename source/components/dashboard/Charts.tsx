@@ -113,7 +113,7 @@ export function ReturnMelt({ analysis }: { analysis: PortfolioAnalysis }) {
       <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         {PARTS.map(([name, color]) => <li key={name} className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-sm" style={{ background: color }} />{name}</li>)}
       </ul>
-      <div ref={ref} className="mt-5 overflow-x-auto">
+      <div ref={ref} className="mt-5 relative overflow-x-auto">
         <div className={cn("grid", rows.length > 3 && "min-w-[38rem]")} style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }}>
           {rows.map((b) => (
             <div key={b.bucket}>

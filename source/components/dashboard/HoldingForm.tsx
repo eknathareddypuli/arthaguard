@@ -3,11 +3,15 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Select } from "@/components/ui/field";
+import { draftCautions } from "@/lib/cautions";
 import { addMonths, monthsBetween } from "@/lib/dates";
+import { formatInr } from "@/lib/format";
+import { goldValue } from "@/lib/mathEngine";
 import { RATES } from "@/lib/rates";
 import { TOKEN_SYMBOLS } from "@/lib/tokens";
-import { BANK_SCHEME_TYPES, CRYPTO_VENUES, MF_CATEGORIES, OTHER_KINDS, POLICY_TYPES, TAX_SLABS, type BucketId, type Holding } from "@/lib/types";
+import { BANK_SCHEME_TYPES, CRYPTO_VENUES, GOLD_PURITIES, MF_CATEGORIES, OTHER_KINDS, POLICY_TYPES, TAX_SLABS, type BucketId, type GoldPurity, type Holding, type PriceBook, type Settings } from "@/lib/types";
 import { holdingSchema } from "@/lib/validation";
+import { CautionList } from "./Cautions";
 
 type Values = Record<string, string>;
 export type Prefill = Values;
@@ -18,7 +22,7 @@ const EMPTY: Values = {
   bankName: "", schemeType: "FD", principal: "", ratePct: "", startDate: "", maturityDate: "", taxSlabPct: "", bondValue: "", originalSubscriber: "yes",
   schemeName: "", amfiCode: "", category: "Large Cap", invested: "", currentValue: "", units: "", months: "",
   policyName: "", policyType: "Traditional", annualPremium: "", premiumYears: "", maturityAmount: "", sumAssured: "", surrenderValue: "",
-  kind: "EPF", name: "",
+  kind: "EPF", name: "", grams: "", purity: "24",
   coinId: "", symbol: "BTC", quantity: "", buyPrice: "", buyCurrency: "INR", venue: "Indian exchange",
 };
 
@@ -26,7 +30,7 @@ function toValues(h: Holding, today: string): Values {
   if (h.bucket === "bank") return { ...EMPTY, bankName: h.bankName, schemeType: h.schemeType, principal: str(h.principal), ratePct: str(h.ratePct), startDate: h.startDate, maturityDate: h.maturityDate ?? "", taxSlabPct: str(h.taxSlabPct), bondValue: str(h.currentValue), originalSubscriber: h.originalSubscriber ? "yes" : "" };
   if (h.bucket === "insurance") return { ...EMPTY, policyName: h.policyName, policyType: h.policyType, annualPremium: str(h.annualPremium), premiumYears: str(h.premiumYears), startDate: h.startDate, maturityDate: h.maturityDate, maturityAmount: str(h.maturityAmount), sumAssured: str(h.sumAssured), surrenderValue: str(h.surrenderValue) };
   const months = String(monthsBetween(h.purchaseDate, today));
-  if (h.bucket === "other") return { ...EMPTY, kind: h.kind, name: h.name, invested: str(h.invested), currentValue: str(h.currentValue), ratePct: str(h.ratePct), months };
+  if (h.bucket === "other") return { ...EMPTY, kind: h.kind, name: h.name, invested: str(h.invested), currentValue: str(h.currentValue), ratePct: str(h.ratePct), grams: str(h.grams ?? null), purity: String(h.purity ?? 24), months };
   if (h.bucket === "mutualFund") return { ...EMPTY, schemeName: h.schemeName, amfiCode: h.amfiCode ?? "", category: h.category, invested: str(h.invested), currentValue: str(h.currentValue), units: str(h.units), months };
   return { ...EMPTY, coinId: h.coinId ?? "", symbol: h.symbol, quantity: str(h.quantity), buyPrice: str(h.buyPrice), buyCurrency: h.buyCurrency, venue: h.venue, months };
 }
@@ -39,18 +43,22 @@ function schemeRate(type: string): string | undefined {
   return rate === undefined ? undefined : type === "SGB" ? "2.5% on most issues" : `Now ${rate}%. Yours is set by when you opened it`;
 }
 
-interface Props { bucket: BucketId; holding: Holding | null; prefill?: Prefill; today: string; onSave(h: Holding): void; onClose(): void }
+interface Props { bucket: BucketId; holding: Holding | null; prefill?: Prefill; today: string; holdings: readonly Holding[]; settings: Settings; prices: PriceBook; onSave(h: Holding): void; onClose(): void }
 
-export function HoldingForm({ bucket, holding, prefill, today, onSave, onClose }: Props) {
+export function HoldingForm({ bucket, holding, prefill, today, holdings, settings, prices, onSave, onClose }: Props) {
   const [initial] = useState<Values>(() => (holding ? toValues(holding, today) : { ...EMPTY, startDate: today, ...prefill }));
   const [v, setV] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (key: string) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [key]: e.target.value }));
   const is = (...types: string[]) => types.includes(v.schemeType);
+  const gold = bucket === "other" && v.kind === "Gold";
+  const weight = gold ? num(v.grams) : null;
+  const goldNow = weight && weight > 0 ? goldValue({ kind: "Gold", grams: weight, purity: Number(v.purity) as GoldPurity }, prices) : null;
   const contributes = v.kind === "EPF" || v.kind === "NPS";
 
+  const [newId] = useState(() => crypto.randomUUID() as string);
   function build(): { value: unknown; monthsError?: string } {
-    const id = holding?.id ?? crypto.randomUUID();
+    const id = holding?.id ?? newId;
     if (bucket === "bank") {
       return { value: {
         id, bucket, bankName: v.bankName, schemeType: v.schemeType, principal: num(v.principal), ratePct: num(v.ratePct), startDate: v.startDate,
@@ -66,11 +74,15 @@ export function HoldingForm({ bucket, holding, prefill, today, onSave, onClose }
     // Keep the exact stored date unless the months were actually changed.
     const purchaseDate = holding && "purchaseDate" in holding && v.months === initial.months ? holding.purchaseDate : ok ? addMonths(today, -months) : today;
     const monthsError = ok ? undefined : "Enter whole months, such as 18";
-    if (bucket === "other") return { monthsError, value: { id, bucket, kind: v.kind, name: v.name, invested: num(v.invested), currentValue: num(v.currentValue), ratePct: contributes ? num(v.ratePct) : null, purchaseDate } };
+    if (bucket === "other") return { monthsError, value: { id, bucket, kind: v.kind, name: v.name, invested: num(v.invested), currentValue: goldNow ?? num(v.currentValue), ratePct: contributes ? num(v.ratePct) : null, purchaseDate, ...(gold && v.grams.trim() ? { grams: weight, purity: Number(v.purity) } : {}) } };
     return bucket === "mutualFund"
       ? { monthsError, value: { id, bucket, schemeName: v.schemeName, amfiCode: v.amfiCode.trim() || null, category: v.category, invested: num(v.invested), currentValue: num(v.currentValue), units: num(v.units), purchaseDate } }
       : { monthsError, value: { id, bucket, symbol: v.symbol, coinId: v.coinId || null, quantity: num(v.quantity), buyPrice: num(v.buyPrice), buyCurrency: v.buyCurrency, venue: v.venue, purchaseDate } };
   }
+
+  const draft = build();
+  const checked = draft.monthsError ? null : holdingSchema.safeParse(draft.value);
+  const warnings = checked?.success ? draftCautions(checked.data, { holdings, settings, prices, today }) : [];
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -156,10 +168,17 @@ export function HoldingForm({ bucket, holding, prefill, today, onSave, onClose }
           {choice("kind", "Kind", OTHER_KINDS)}
           {text("name", "Name", { hint: "A plain label, such as Gold coins" })}
           {text("invested", contributes ? "Total put in (₹)" : "Invested amount (₹)", { numeric: true })}
-          {text("currentValue", "Value today (₹)", { numeric: true })}
+          {gold && text("grams", "Weight (grams)", { numeric: true, hint: "With a weight, the value follows the gold price" })}
+          {gold && choice("purity", "Purity", GOLD_PURITIES.map((p) => ({ value: String(p), label: `${p}K` })))}
+          {goldNow === null
+            ? text("currentValue", "Value today (₹)", { numeric: true })
+            : <Field id="f-currentValue" label="Value today (₹)" hint="International price. Local jewellers' prices differ">{(a) => <Input {...a} value={formatInr(goldNow)} readOnly />}</Field>}
           {contributes && text("ratePct", "Yearly return (%)", { numeric: true, hint: v.kind === "EPF" ? `EPF paid ${RATES.epf.rate}% for ${RATES.epf.period}` : "From your NPS statement" })}
           {text("months", "Held for (months)", { numeric: true })}
         </>}
+        <div aria-live="polite" className="empty:hidden sm:col-span-2">
+          {warnings.length > 0 && <div className="rounded-xl bg-muted p-4"><p className="mb-2 font-semibold">{holding ? "Before you save" : "Before you add"}</p><CautionList items={warnings} /></div>}
+        </div>
         <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit">Save</Button>

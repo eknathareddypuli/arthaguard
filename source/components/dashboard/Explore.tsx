@@ -5,31 +5,35 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
+import { bankCautions, coinCautions, fundCautions } from "@/lib/cautions";
 import { ASSET_TYPES, postTaxRate, type AssetType } from "@/lib/catalog";
+import { daysBetween } from "@/lib/dates";
 import { formatDate, formatInr, formatPct, formatPrice, shortInr } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { categoryOf, errorText, fundHistory, fundStats, topCoins, type Coin, type FundHistory, type FundStats } from "@/lib/marketData";
 import { effectiveTaxPct, policyReturns, postTaxYieldPct, realReturnPct } from "@/lib/mathEngine";
 import { RATES } from "@/lib/rates";
-import type { BucketId, InsuranceHolding, RiskRating, Settings } from "@/lib/types";
+import type { BucketId, Holding, InsuranceHolding, RiskRating, Settings } from "@/lib/types";
+import { CautionList } from "./Cautions";
 import { DataTable, type Column } from "./DataTable";
 import { FundSearch } from "./FundSearch";
 import type { Prefill } from "./HoldingForm";
 import { Rich } from "./Rich";
+import { ScamCheck } from "./ScamCheck";
 import { Return, RiskBadge } from "./shared";
 
 type Add = (bucket: BucketId, prefill: Prefill) => void;
-interface Props { settings: Settings; today: string; onAdd: Add }
+interface Props { holdings: readonly Holding[]; settings: Settings; today: string; onAdd: Add }
 
-const TABS = [["types", "All types"], ["banks", "Bank FD rates"], ["funds", "Mutual funds"], ["crypto", "Crypto"], ["policy", "LIC and insurance"]] as const;
+const TABS = [["types", "All types"], ["banks", "Bank FD rates"], ["funds", "Mutual funds"], ["crypto", "Crypto"], ["policy", "LIC and insurance"], ["scam", "Scam check"]] as const;
 
-export function Explore(props: Props) {
+export function Explore({ initial = "types", ...props }: Props & { initial?: string }) {
   return (
     <Card>
       <CardTitle>{t("Explore investments")}</CardTitle>
       <CardDescription>Facts to compare. The order depends only on the column you sort by.</CardDescription>
-      <Tabs.Root defaultValue="types" className="mt-4">
-        <Tabs.List aria-label="Kind of investment" className="flex gap-1 overflow-x-auto border-b">
+      <Tabs.Root defaultValue={initial} className="mt-4">
+        <Tabs.List aria-label="Kind of investment" className="flex gap-1 relative overflow-x-auto border-b">
           {TABS.map(([v, l]) => (
             <Tabs.Trigger key={v} value={v} className="-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-muted-foreground -outline-offset-2 data-[state=active]:border-primary data-[state=active]:font-semibold data-[state=active]:text-foreground">{l}</Tabs.Trigger>
           ))}
@@ -39,6 +43,7 @@ export function Explore(props: Props) {
         <Tabs.Content value="funds" className="pt-4"><Funds {...props} /></Tabs.Content>
         <Tabs.Content value="crypto" className="pt-4"><Crypto {...props} /></Tabs.Content>
         <Tabs.Content value="policy" className="pt-4"><PolicyChecker {...props} /></Tabs.Content>
+        <Tabs.Content value="scam" className="pt-4"><ScamCheck /></Tabs.Content>
       </Tabs.Root>
     </Card>
   );
@@ -74,7 +79,7 @@ function Types({ settings, today }: Props) {
 
 type Bank = (typeof RATES.bankFd.banks)[number];
 
-function Banks({ settings }: Props) {
+function Banks({ settings, today }: Props) {
   const [term, setTerm] = useState<"y1" | "y3" | "y5">("y3");
   const [kind, setKind] = useState("All");
   const [own, setOwn] = useState("");
@@ -84,6 +89,7 @@ function Banks({ settings }: Props) {
     ...(["y1", "y3", "y5"] as const).map((k): Column<Bank> => ({ label: `${k[1]} year${k === "y1" ? "" : "s"}`, right: true, cell: (b) => <span className={k === term ? "font-semibold" : ""}>{formatPct(b[k], 2)}</span>, sort: (b) => b[k] })),
     { label: "After tax", right: true, cell: (b) => formatPct(after(b[term]), 2), sort: (b) => after(b[term]) },
     { label: "After inflation", right: true, cell: (b) => <Return pct={realReturnPct(after(b[term]), settings.inflationPct)} />, sort: (b) => after(b[term]) },
+    { label: "Cautions", cell: (b) => <CautionList items={bankCautions(b, term)} tight /> },
   ];
   const ownRate = Number(own);
   const ok = own.trim() !== "" && ownRate > 0 && ownRate <= 25;
@@ -94,13 +100,14 @@ function Banks({ settings }: Props) {
         <Field id="b-kind" label="Kind of bank">{(a) => <Select {...a} value={kind} onChange={(e) => setKind(e.target.value)}>{["All", ...new Set(RATES.bankFd.banks.map((b) => b.type))].map((k) => <option key={k}>{k}</option>)}</Select>}</Field>
         <Field id="b-own" label="Rate your bank offers (%)" hint={ok ? `${formatPct(after(ownRate), 2)} after tax, ${formatPct(realReturnPct(after(ownRate), settings.inflationPct), 1, true)} after inflation` : "See it after tax and inflation"}>{(a) => <Input {...a} inputMode="decimal" value={own} onChange={(e) => setOwn(e.target.value)} />}</Field>
       </div>
-      <DataTable label="Bank fixed deposit rates" minWidth="42rem" rowKey={(b) => b.name} columns={cols} rows={RATES.bankFd.banks.filter((b) => kind === "All" || b.type === kind)} initial={{ col: 0, desc: false }} />
-      <p className="mt-3 max-w-prose text-sm text-muted-foreground">Published rates collected on {formatDate(RATES.bankFd.asOf)}, for regular customers. They are not live, so check with the bank. Senior citizens usually get about 0.5 points more. Each bank is insured to ₹5L per depositor, interest included, so a higher rate does not mean more protection.</p>
+      <DataTable label="Bank fixed deposit rates" minWidth="54rem" rowKey={(b) => b.name} columns={cols} rows={RATES.bankFd.banks.filter((b) => kind === "All" || b.type === kind)} initial={{ col: 0, desc: false }} />
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">Dated rates, collected on {formatDate(RATES.bankFd.asOf)} for regular customers. They are not live, so check with the bank. Senior citizens usually get about 0.5 points more. Each bank is insured to ₹5L per depositor, interest included, so a higher rate does not mean more protection.</p>
+      {daysBetween(RATES.bankFd.asOf, today) > 45 && <p className="mt-3 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950">These rates are more than 45 days old, and banks may have changed them.</p>}
     </>
   );
 }
 
-function Funds({ onAdd }: Props) {
+function Funds({ holdings, onAdd }: Props) {
   const [rows, setRows] = useState<{ h: FundHistory; s: FundStats }[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +131,7 @@ function Funds({ onAdd }: Props) {
     ret("1 year", (s) => s.y1), ret("3 years, yearly", (s) => s.y3), ret("5 years, yearly", (s) => s.y5),
     { label: "Worst fall in 5 years", right: true, sort: (r) => r.s.worstFallPct, cell: (r) => <Return pct={r.s.worstFallPct} /> },
     { label: "Latest NAV", right: true, cell: (r) => <>₹{r.s.latest.nav.toFixed(2)}<span className="block text-xs text-muted-foreground">{formatDate(r.s.latest.date)}</span></> },
+    { label: "Cautions", cell: (r) => <CautionList items={fundCautions(r.s, categoryOf(r.h.category, r.h.name).category, holdings)} tight /> },
     { label: "Actions", cell: (r) => (
       <span className="flex gap-1">
         <Button variant="outline" size="sm" onClick={() => onAdd("mutualFund", { schemeName: r.h.name.slice(0, 120), amfiCode: r.h.code, category: categoryOf(r.h.category, r.h.name).category })}><Plus />I own this</Button>
@@ -139,8 +147,8 @@ function Funds({ onAdd }: Props) {
         {busy && <p className="flex items-center gap-2"><LoaderCircle aria-hidden className="size-4 animate-spin" />Loading the fund history</p>}
         {error && <p className="text-rose-700">{error}</p>}
       </div>
-      {rows.length > 0 && <div className="mt-4"><DataTable label="Fund comparison" minWidth="58rem" rowKey={(r) => r.h.code} columns={cols} rows={rows} /></div>}
-      <p className="mt-3 max-w-prose text-sm text-muted-foreground">Results are before tax and exit load, from daily NAVs on mfapi.in. Past results do not show what comes next. The yearly fee (expense ratio) is already inside the NAV; the free data does not list it separately.</p>
+      {rows.length > 0 && <div className="mt-4"><DataTable label="Fund comparison" minWidth="70rem" rowKey={(r) => r.h.code} columns={cols} rows={rows} /></div>}
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">NAVs come out once a day, so the latest one is from the last working day. Results are before tax and exit load, from daily NAVs on mfapi.in. Past results do not show what comes next. The yearly fee (expense ratio) is already inside the NAV; the free data does not list it separately.</p>
     </>
   );
 }
@@ -165,15 +173,17 @@ function Crypto({ onAdd }: Props) {
     { label: "Token", cell: (c) => <>{c.name}<span className="block font-normal text-muted-foreground">{c.symbol}</span></>, sort: (c) => c.name, ascFirst: true },
     { label: "Size rank", right: true, sort: (c) => c.rank, ascFirst: true, cell: (c) => c.rank },
     { label: "Price", right: true, sort: (c) => c.price, cell: (c) => formatPrice(c.price) },
+    pct("24 hours", (c) => c.change1d),
     { label: "Market size", right: true, sort: (c) => c.marketCap, cell: (c) => shortInr(c.marketCap) },
     pct("Past year", (c) => c.change1y), pct("Below its peak", (c) => c.fromPeakPct),
+    { label: "Cautions", cell: (c) => <CautionList items={coinCautions(c)} tight /> },
     { label: "Actions", cell: (c) => <Button variant="outline" size="sm" onClick={() => onAdd("crypto", { symbol: c.symbol.slice(0, 20), coinId: c.id })}><Plus />I own this</Button> },
   ];
   return (
     <>
       <p className="mb-3 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950">Crypto is unregulated in India. Gains are taxed at 30%, 1% TDS is withheld on sales, and losses cannot be set off.</p>
       <Field id="c-q" label="Find a token" className="mb-3 max-w-xs">{(a) => <Input {...a} value={query} onChange={(e) => { setQuery(e.target.value); setShown(25); }} placeholder="Name or symbol" />}</Field>
-      {rows.length ? <DataTable label="Crypto tokens" minWidth="52rem" rowKey={(c) => c.id} columns={cols} rows={rows} limit={shown} initial={{ col: 1, desc: false }} /> : <p>No token in the largest 250 matches that.</p>}
+      {rows.length ? <DataTable label="Crypto tokens" minWidth="68rem" rowKey={(c) => c.id} columns={cols} rows={rows} limit={shown} initial={{ col: 1, desc: false }} /> : <p>No token in the largest 250 matches that.</p>}
       {rows.length > shown && <Button variant="outline" size="sm" className="mt-3" onClick={() => setShown(shown + 50)}>Show more ({rows.length - shown} left)</Button>}
       <p className="mt-3 max-w-prose text-sm text-muted-foreground">The 250 largest tokens by market size, from CoinGecko. Being on this list says nothing about safety.</p>
     </>

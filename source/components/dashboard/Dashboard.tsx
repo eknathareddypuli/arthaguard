@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { useInstall } from "@/hooks/useInstall";
 import { usePortfolio, type PriceStatus } from "@/hooks/usePortfolio";
+import { holdingTag, isOld } from "@/lib/freshness";
 import { GLOSSARY } from "@/lib/glossary";
 import { t } from "@/lib/i18n";
 import { analyzePortfolio } from "@/lib/mathEngine";
@@ -18,37 +19,41 @@ import { MoneyRing } from "./Charts";
 import { Compare } from "./Compare";
 import { ComparisonTable } from "./ComparisonTable";
 import { Explore } from "./Explore";
+import { Reminders } from "./Cautions";
 import { FitFinder } from "./FitFinder";
 import { GuidedStart } from "./GuidedStart";
 import { Header, type DialogName } from "./Header";
 import { HoldingForm, type Prefill } from "./HoldingForm";
 import { HoldingsManager } from "./HoldingsManager";
+import { MarketStrip } from "./MarketStrip";
 import { Report } from "./Report";
 import { RiskChecks } from "./RiskChecks";
 import { SettingsDialog } from "./SettingsDialog";
 import { StressTest, Timeline } from "./Stories";
 import { SummaryBar, WhatIf } from "./SummaryBar";
-import { Welcome } from "./Welcome";
+import { Home } from "../home/Home";
 
 function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: boolean } {
-  const quotes = [...Object.values(prices.crypto), ...Object.values(prices.nav)];
   if (status === "loading" && !prices.fetchedAt) return { text: "Loading prices", ok: false };
   if (status === "error") return { text: "Prices could not be refreshed", ok: false };
-  if (quotes.some((q) => q.source === "sample" || q.source === "unavailable")) return { text: "Some prices are samples, not live", ok: false };
-  if (quotes.some((q) => q.source === "stale")) return { text: "Using last known prices", ok: false };
+  const now = new Date();
+  const old = Object.values(prices.crypto).filter((q) => isOld(q, "crypto", now)).length + Object.values(prices.nav).filter((q) => isOld(q, "nav", now)).length;
+  if (old) return { text: `${old} ${old === 1 ? "price is" : "prices are"} old`, ok: false };
   const at = prices.fetchedAt ? new Date(prices.fetchedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
-  return { text: quotes.length ? `Live prices, ${at}` : "No live prices needed", ok: true };
+  return { text: `Latest prices, ${at}`, ok: true };
 }
 
+const hashNow = () => window.location.hash.split("/")[0];
 const VIEWS = [["portfolio", "My portfolio", WalletCards], ["compare", "Compare", Scale], ["explore", "Explore", Compass], ["fit", "Find what fits", Target]] as const;
 type View = (typeof VIEWS)[number][0] | "welcome";
-const viewFromHash = (): View | null => (window.location.hash === "#welcome" ? "welcome" : VIEWS.find(([v]) => `#${v}` === window.location.hash)?.[0] ?? null);
+const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
 
 export function Dashboard() {
   usePrefs(); // redraws every label and amount when language or private mode changes
   const p = usePortfolio();
   const install = useInstall();
   const [hash, setHash] = useState<View | null>(null);
+  const [address, setAddress] = useState("");
   const [form, setForm] = useState<{ bucket: BucketId; holding: Holding | null; prefill?: Prefill } | null>(null);
   const [guided, setGuided] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
@@ -57,7 +62,7 @@ export function Dashboard() {
   const [report, setReport] = useState(false);
 
   useEffect(() => {
-    const sync = () => { setHash(viewFromHash()); setTrial(null); window.scrollTo(0, 0); };
+    const sync = () => { setHash(viewFromHash()); setAddress(window.location.hash); setTrial(null); window.scrollTo(0, 0); };
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
@@ -97,11 +102,13 @@ export function Dashboard() {
   const portfolio = p.portfolio!;
   const today = p.today!;
   const full = analysis!;
+  const byId = new Map(full.holdings.map((v) => [v.id, v]));
+  const oldCount = portfolio.holdings.filter((h) => { const v = byId.get(h.id); return v && holdingTag(h, v, p.prices).old; }).length;
 
   return (
     <>
       <Header
-        status={view === "welcome" ? null : priceText(p.prices, p.priceStatus)} busy={p.priceStatus === "loading"} onRefresh={() => void p.refreshPrices()}
+        night={view === "welcome"} status={view === "welcome" ? null : priceText(p.prices, p.priceStatus)} busy={p.priceStatus === "loading"} onRefresh={() => void p.refreshPrices()}
         onDialog={setDialog} onReport={view !== "welcome" && portfolio.holdings.length ? () => setReport(true) : null} onInstall={install}
       >
         {view !== "welcome" && (
@@ -112,9 +119,11 @@ export function Dashboard() {
           </nav>
         )}
       </Header>
+      {view !== "welcome" && <MarketStrip prices={p.prices} />}
 
       {view === "welcome" ? (
-        <Welcome
+        <Home
+          prices={p.prices} today={today} strip={<MarketStrip prices={p.prices} />}
           onOwn={startOwn}
           onSample={() => { if (p.firstVisit) p.keepSample(); else if (!sample) p.loadSample(); window.location.hash = "portfolio"; }}
         />
@@ -129,13 +138,14 @@ export function Dashboard() {
             </div>
           )}
           {view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
-            : view === "explore" ? <Explore settings={portfolio.settings} today={today} onAdd={(bucket, prefill) => setForm({ bucket, holding: null, prefill })} />
+            : view === "explore" ? <Explore holdings={portfolio.holdings} initial={address.split("/")[1]} key={address} settings={portfolio.settings} today={today} onAdd={(bucket, prefill) => setForm({ bucket, holding: null, prefill })} />
               : view === "fit" ? <FitFinder settings={portfolio.settings} today={today} />
                 : (
                   <>
                     {portfolio.holdings.length > 0 ? (
                       <>
-                        <SummaryBar analysis={full} />
+                        <SummaryBar analysis={full} oldCount={oldCount} />
+                        <Reminders holdings={portfolio.holdings} analysis={full} today={today} />
                         <WhatIf saved={portfolio.settings} trial={trial} onTry={setTrial} onSave={(s) => { p.updateSettings(s); setTrial(null); }} />
                         <div className="grid items-start gap-6 lg:grid-cols-2"><RiskChecks analysis={full} /><MoneyRing analysis={full} /></div>
                         <CautionCards analysis={full} />
@@ -150,7 +160,7 @@ export function Dashboard() {
                       </Card>
                     )}
                     <HoldingsManager
-                      holdings={portfolio.holdings} analysis={full} prices={p.prices} today={today}
+                      holdings={portfolio.holdings} analysis={full} prices={p.prices} settings={portfolio.settings} today={today}
                       onEdit={(bucket, holding) => setForm({ bucket, holding })} onRemove={p.removeHolding} onReplace={p.replaceHoldings} onSample={p.loadSample}
                     />
                   </>
@@ -161,12 +171,12 @@ export function Dashboard() {
 
       {guided && (
         <GuidedStart
-          today={today} settings={portfolio.settings} prices={p.prices} onSave={p.saveHolding} onClose={() => setGuided(false)}
+          today={today} holdings={portfolio.holdings} settings={portfolio.settings} prices={p.prices} onSave={p.saveHolding} onClose={() => setGuided(false)}
           onMore={() => { setGuided(false); setForm({ bucket: "insurance", holding: null }); }}
         />
       )}
       {form && (
-        <HoldingForm {...form} today={today} onClose={() => setForm(null)} onSave={(h) => { p.saveHolding(h); if (form.prefill) setAdded("Added to My portfolio."); setForm(null); }} />
+        <HoldingForm {...form} today={today} holdings={portfolio.holdings} settings={portfolio.settings} prices={p.prices} onClose={() => setForm(null)} onSave={(h) => { p.saveHolding(h); if (form.prefill) setAdded("Added to My portfolio."); setForm(null); }} />
       )}
       {p.undo ? <Toast text={p.undo.message} onClose={p.dismissUndo} action={<Button variant="ghost" size="sm" className="font-semibold hover:bg-slate-700" onClick={p.applyUndo}>{t("Undo")}</Button>} />
         : added && <Toast text={added} onClose={() => setAdded(null)} />}
@@ -180,7 +190,7 @@ export function Dashboard() {
           <li>No login. ArthaGuard never asks for a PAN, phone number or account number, and refuses names that look like one.</li>
           <li>Your holdings are stored in this browser. Clearing site data deletes them.</li>
           <li>All calculations run in this browser. The site has no server that could receive your holdings.</li>
-          <li>To get prices, this browser asks CoinGecko for your token names and mfapi.in for your AMFI fund codes and any fund you search for. Amounts are never sent. Like any website, those services see your IP address.</li>
+          <li>To get prices, this browser asks CoinGecko for your token names and mfapi.in for your AMFI fund codes and any fund you search for. Everyone's browser also asks for Bitcoin, Ethereum, gold (<a className="underline" href="https://xaus.com" target="_blank" rel="noreferrer">xaus.com</a>) and the dollar rate (frankfurter.dev). Amounts are never sent. Like any website, those services see your IP address.</li>
           <li>Hide amounts replaces your rupee values with dots, for use in public. A report saved while it is on hides them too.</li>
         </ul>
       </Dialog>

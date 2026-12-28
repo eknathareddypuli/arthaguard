@@ -18,7 +18,7 @@ export function CautionCards({ analysis }: { analysis: PortfolioAnalysis }) {
     <section id="cautions" className="scroll-mt-4" aria-labelledby="cautions-title">
       <CardTitle id="cautions-title" className="text-xl">{t("Cautions to think through")}</CardTitle>
       <CardDescription>Worked out from your own figures. They explain the risks; the decisions stay yours.</CardDescription>
-      <div className="-mx-4 mt-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:grid sm:items-start sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-2" tabIndex={0} role="region" aria-label={t("Cautions to think through")}>
+      <div className="-mx-4 mt-4 flex snap-x snap-mandatory scroll-px-4 gap-4 relative overflow-x-auto px-4 pb-3 sm:mx-0 sm:grid sm:items-start sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-2" tabIndex={0} role="region" aria-label={t("Cautions to think through")}>
         {ruleCards(analysis.flags, analysis.metrics).map((c) => <CautionCardView key={c.flagId} card={c} />)}
       </div>
     </section>

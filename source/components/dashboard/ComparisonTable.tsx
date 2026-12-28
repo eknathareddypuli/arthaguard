@@ -50,7 +50,7 @@ export function ComparisonTable({ analysis }: { analysis: PortfolioAnalysis }) {
     <Card id="compare" className="scroll-mt-4">
       <CardTitle>{t("Side by side")}</CardTitle>
       <CardDescription>Open a row to see the holdings inside it. Click a column name to sort.</CardDescription>
-      <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
+      <div className="mt-4 relative overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
         <table className="w-full min-w-[64rem] border-collapse text-sm">
           <thead>
             <tr className="border-b text-left text-muted-foreground">

@@ -16,7 +16,7 @@ export function DataTable<T>({ rows, columns, rowKey, label, initial, limit, min
     return (typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y)) * (sort.desc ? -1 : 1);
   }) : rows;
   return (
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+    <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
       <table className="w-full border-collapse text-sm" style={{ minWidth }}>
         <thead>
           <tr className="border-b text-left text-muted-foreground">
