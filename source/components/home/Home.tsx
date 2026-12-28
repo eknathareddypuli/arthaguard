@@ -93,19 +93,25 @@ const COVERS: { name: string; more: string; Icon: typeof BankIcon }[] = [
   { name: "LIC and insurance", more: "The real yearly return behind a policy", Icon: InsuranceIcon },
   { name: "Gold", more: "Coins and jewellery by weight, bonds and ETFs", Icon: GoldIcon },
   { name: "Retirement money", more: "EPF and NPS", Icon: RetireIcon },
-  { name: "Shares", more: "Your own values, for the full picture", Icon: FundIcon },
+  { name: "Shares", more: "One by one, or from your broker's file", Icon: FundIcon },
 ];
 const STEPS = [
   ["Add what you own", "A deposit, a fund or a policy is enough to start. Rough figures are fine."],
   ["See what is left", "Every return after tax and inflation, with a caution wherever one is due."],
   ["Decide for yourself", "Test a swap, a bad year or another tax slab before you act."],
 ];
+const TOOLS = [
+  ["fd-after-tax", "What does my FD leave after tax?", "Your slab and inflation, taken off the bank's number."],
+  ["lic-policy-return", "What does my LIC policy earn?", "The yearly return hidden in the quote."],
+  ["scam-check", "Is this offer a scam?", "Seven warning signs, then the official places to verify."],
+];
 const QUESTIONS = [
   ["Is this investment advice?", "No. ArthaGuard explains risks and works out numbers. It never tells you what to buy or sell, and it is not a SEBI-registered Investment Adviser. For a decision that matters, speak to one."],
   ["Where do my holdings go?", "Your amounts stay in this browser, where every calculation runs. Only token names, fund codes and fund searches are sent, to fetch prices. If you clear your browser data, your holdings are gone, so export a copy."],
   ["How fresh are the prices?", "Token and gold prices refresh while the page is open. Fund NAVs come out once a day, so the latest one is from the last working day. Each value shows its own time, and turns amber when it is old."],
   ["Why are bank and LIC rates not live?", "No free live source exists for them. Bank rates are a dated table. For a policy, you type in the figures from your own quote."],
-  ["What does it leave out?", "Loans, your income, health costs and the dates of each SIP instalment. The numbers are only as good as what you enter."],
+  ["Why are share prices not live?", "Exchanges charge a fee to show their prices, and this site is free. You type the price or import your broker's holdings file, and each price shows its date."],
+  ["What does it leave out?", "Your income, health costs, and futures, options and intraday trading. The numbers are only as good as what you enter."],
 ];
 
 export function Home({ prices, today, strip, onOwn, onSample }: Props) {
@@ -210,6 +216,12 @@ export function Home({ prices, today, strip, onOwn, onSample }: Props) {
               <div className="flex flex-col justify-center rounded-3xl border border-dashed border-input p-6"><h3 className="font-semibold">Price services</h3><p className="mt-2 text-muted-foreground">They see which prices were asked for and, like any website, your IP address. They never see an amount.</p></div>
             </div>
             <p className="mt-6 max-w-[70ch] text-muted-foreground">ArthaGuard never asks for a PAN, phone number or account number. GitHub and Cloudflare deliver this site, so they also see a visitor's IP address. <a href="#privacy" className="font-semibold text-foreground underline underline-offset-4">Read the privacy page</a></p>
+          </Section>
+
+          <Section title="Only have one question?" lead="These work on their own. Send the link to anyone.">
+            <ul className="mt-8 grid gap-x-10 md:grid-cols-3">
+              {TOOLS.map(([slug, h, b]) => <li key={slug} className="border-t py-5"><a href={`${slug}/`} className="group block"><h3 className="text-xl font-semibold underline decoration-slate-400 underline-offset-4 group-hover:decoration-current">{h}</h3><p className="mt-1.5 max-w-[36ch] text-muted-foreground">{b}</p></a></li>)}
+            </ul>
           </Section>
 
           <Section title="What we promise">

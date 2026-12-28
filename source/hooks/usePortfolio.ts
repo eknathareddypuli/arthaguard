@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { todayInIndia } from "@/lib/dates";
+import { loanBalance, putOff, snapshotOf, withSnapshot } from "@/lib/money";
 import { analyzePortfolio, priceKey } from "@/lib/mathEngine";
-import { createSamplePortfolio, fallbackPrices } from "@/lib/samplePortfolio";
+import { createSamplePortfolio, fallbackPrices, isSample } from "@/lib/samplePortfolio";
 import { getPrices } from "@/lib/prices";
 import { localStore } from "@/lib/storage";
 import type { Holding, Portfolio, PriceBook, Settings } from "@/lib/types";
@@ -31,11 +32,13 @@ export function usePortfolio() {
     });
   }, []);
 
-  const commit = useCallback((next: Portfolio) => {
+  const write = useCallback((next: Portfolio) => {
     setPortfolio(next);
     setFirstVisit(false);
     void localStore.save(next).then(setSaved);
   }, []);
+  /** A change the visitor made. The date tells the backup reminder that the last copy is out of date. */
+  const commit = useCallback((next: Portfolio) => write({ ...next, changedOn: todayInIndia() }), [write]);
 
   const { symbols, schemes } = useMemo(() => {
     const hs = portfolio?.holdings ?? [];
@@ -75,6 +78,15 @@ export function usePortfolio() {
     [portfolio, prices, today],
   );
 
+  // One quiet snapshot a month, once real prices are in. The sample is never recorded.
+  useEffect(() => {
+    if (!portfolio || !analysis || !today || priceStatus !== "ready" || !portfolio.holdings.length || isSample(portfolio)) return;
+    const now = snapshotOf(analysis, (portfolio.loans ?? []).reduce((s, l) => s + loanBalance(l, today), 0), today);
+    const last = portfolio.history?.find((x) => x.month === now.month);
+    if (last && last.on === now.on && Math.abs(last.value - now.value) < 1 && Math.abs(last.invested - now.invested) < 1 && Math.abs(last.owed - now.owed) < 1) return;
+    write({ ...portfolio, history: withSnapshot(portfolio.history, now) });
+  }, [portfolio, analysis, today, priceStatus, write]);
+
   const saveHolding = (typed: Holding) => {
     if (!portfolio || !today) return;
     const h = { ...typed, enteredOn: today };
@@ -85,21 +97,37 @@ export function usePortfolio() {
   const replaceHoldings = (holdings: Holding[], message: string) => {
     if (!portfolio) return;
     setUndo({ message, previous: portfolio });
-    commit({ ...portfolio, holdings });
+    // The sample's loans and goals leave with its holdings.
+    const clean = isSample(portfolio) && !holdings.some((h) => h.id.startsWith("s-"));
+    const { monthlyExpenses: _spend, where: _where, ...rest } = portfolio;
+    const own = <T extends { id: string }>(xs: readonly T[] | undefined) => (xs ?? []).filter((x) => !x.id.startsWith("s-"));
+    commit(clean ? { ...rest, holdings, loans: own(portfolio.loans), goals: own(portfolio.goals) } : { ...portfolio, holdings });
   };
+  const replaceAll = (next: Portfolio, message: string) => {
+    if (!portfolio) return;
+    setUndo({ message, previous: portfolio });
+    write(next);
+  };
+  const patch = (part: Partial<Portfolio>, message?: string) => {
+    if (!portfolio) return;
+    setUndo(message ? { message, previous: portfolio } : null);
+    commit({ ...portfolio, ...part });
+  };
+  const backedUp = () => portfolio && today && write({ ...portfolio, exportedOn: today, remindAfter: undefined });
+  const laterBackup = () => portfolio && today && write({ ...portfolio, remindAfter: putOff(today) });
   const removeHolding = (id: string, name: string) =>
     portfolio && replaceHoldings(portfolio.holdings.filter((h) => h.id !== id), `Removed ${name}.`);
-  const loadSample = () => today && replaceHoldings(createSamplePortfolio(today).holdings, "Loaded the sample portfolio.");
-  const keepSample = () => portfolio && commit(portfolio);
+  const loadSample = () => today && portfolio && replaceAll({ ...createSamplePortfolio(today), settings: portfolio.settings, ...(portfolio.history ? { history: portfolio.history } : {}) }, "Loaded the sample portfolio.");
+  const keepSample = () => portfolio && write(portfolio);
   const updateSettings = (settings: Settings) => portfolio && commit({ ...portfolio, settings });
   const applyUndo = () => {
-    if (undo) commit(undo.previous);
+    if (undo) write(undo.previous);
     setUndo(null);
   };
 
   return {
     portfolio, analysis, today, prices, priceStatus, saved, undo, firstVisit, keepSample,
-    refreshPrices, saveHolding, removeHolding, replaceHoldings, loadSample, updateSettings, applyUndo,
+    refreshPrices, saveHolding, removeHolding, replaceHoldings, loadSample, updateSettings, applyUndo, replaceAll, patch, backedUp, laterBackup,
     dismissUndo: () => setUndo(null),
   };
 }

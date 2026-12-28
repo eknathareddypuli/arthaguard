@@ -1,5 +1,5 @@
 "use client";
-import { Compass, Scale, Target, WalletCards } from "lucide-react";
+import { ChartNoAxesGantt, Compass, Flag, Scale, Target, WalletCards } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -9,10 +9,11 @@ import { usePortfolio, type PriceStatus } from "@/hooks/usePortfolio";
 import { holdingTag, isOld } from "@/lib/freshness";
 import { GLOSSARY } from "@/lib/glossary";
 import { t } from "@/lib/i18n";
-import { analyzePortfolio } from "@/lib/mathEngine";
+import { analyzePortfolio, ownerOf } from "@/lib/mathEngine";
+import { backupDue, loanBalance } from "@/lib/money";
 import { usePrefs } from "@/lib/prefs";
 import { isSample } from "@/lib/samplePortfolio";
-import type { BucketId, Holding, PriceBook, Settings } from "@/lib/types";
+import { OWNERS, type BucketId, type Holding, type Owner, type PriceBook, type Settings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CautionCards } from "./CautionCards";
 import { MoneyRing } from "./Charts";
@@ -25,11 +26,15 @@ import { GuidedStart } from "./GuidedStart";
 import { Header, type DialogName } from "./Header";
 import { HoldingForm, type Prefill } from "./HoldingForm";
 import { HoldingsManager } from "./HoldingsManager";
+import { BackupNotice, CalendarButton, saveBackup, ThenAndNow } from "./Keep";
 import { MarketStrip } from "./MarketStrip";
+import { Plan } from "./Plan";
 import { PrivacyPage } from "./PrivacyPage";
 import { Report } from "./Report";
+import { RedFlags } from "./RedFlags";
 import { RiskChecks } from "./RiskChecks";
 import { SettingsDialog } from "./SettingsDialog";
+import { ShareMix } from "./ShareMix";
 import { StressTest, Timeline } from "./Stories";
 import { SummaryBar, WhatIf } from "./SummaryBar";
 import { Home } from "../home/Home";
@@ -45,9 +50,9 @@ function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: 
 }
 
 const hashNow = () => window.location.hash.split("/")[0];
-const VIEWS = [["portfolio", "My portfolio", WalletCards], ["compare", "Compare", Scale], ["explore", "Explore", Compass], ["fit", "Find what fits", Target]] as const;
-type View = (typeof VIEWS)[number][0] | "welcome" | "privacy";
-const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
+const VIEWS = [["portfolio", "My portfolio", WalletCards], ["plan", "Plan", ChartNoAxesGantt], ["compare", "Compare", Scale], ["explore", "Explore", Compass], ["fit", "Find what fits", Target]] as const;
+type View = (typeof VIEWS)[number][0] | "welcome" | "privacy" | "flags";
+const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : hashNow() === "#flags" ? "flags" : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
 
 export function Dashboard() {
   usePrefs(); // redraws every label and amount when language or private mode changes
@@ -61,6 +66,7 @@ export function Dashboard() {
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [trial, setTrial] = useState<Settings | null>(null);
   const [report, setReport] = useState(false);
+  const [who, setWho] = useState<Owner | null>(null);
 
   useEffect(() => {
     const sync = () => { setHash(viewFromHash()); setAddress(window.location.hash); setTrial(null); window.scrollTo(0, 0); };
@@ -83,7 +89,7 @@ export function Dashboard() {
   const footer = (
     <div className="sticky bottom-0 z-20 border-t bg-card">
       {view !== "welcome" && (
-        <nav aria-label="Main" className="grid grid-cols-4 border-b sm:hidden">
+        <nav aria-label="Main" className="grid grid-cols-5 border-b sm:hidden">
           {VIEWS.map(([v, label, Icon]) => (
             <a key={v} href={`#${v}`} aria-current={view === v ? "page" : undefined} className={cn("relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] leading-tight text-muted-foreground -outline-offset-2", view === v && "font-semibold text-foreground")}>
               {view === v && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-primary" />}
@@ -103,8 +109,17 @@ export function Dashboard() {
   const portfolio = p.portfolio!;
   const today = p.today!;
   const full = analysis!;
+  // Family view: one person's holdings and loans, or everyone's.
+  const family = OWNERS.filter((o) => portfolio.holdings.some((h) => ownerOf(h) === o) || portfolio.loans?.some((l) => ownerOf(l) === o));
+  const person = who && family.length > 1 && family.includes(who) ? who : null;
+  const mine = <T extends { owner?: Owner }>(xs: readonly T[]) => (person ? xs.filter((x) => ownerOf(x) === person) : [...xs]);
+  const holdings = mine(portfolio.holdings);
+  const shown = person ? analyzePortfolio({ ...portfolio, settings: trial ?? portfolio.settings, holdings }, p.prices, today) : full;
+  const owed = mine(portfolio.loans ?? []).reduce((s, l) => s + loanBalance(l, today), 0);
+  const due = p.firstVisit ? null : backupDue(portfolio, today);
+  const backup = () => { saveBackup(portfolio, today); p.backedUp(); };
   const byId = new Map(full.holdings.map((v) => [v.id, v]));
-  const oldCount = portfolio.holdings.filter((h) => { const v = byId.get(h.id); return v && holdingTag(h, v, p.prices).old; }).length;
+  const oldCount = holdings.filter((h) => { const v = byId.get(h.id); return v && holdingTag(h, v, p.prices).old; }).length;
 
   return (
     <>
@@ -130,7 +145,7 @@ export function Dashboard() {
         />
       ) : view === "privacy" ? <PrivacyPage key={address} deleted={address === "#privacy/deleted"} /> : (
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
-          <h1 className="sr-only">{t(VIEWS.find(([v]) => v === view)![1])}</h1>
+          <h1 className="sr-only">{view === "flags" ? "Red flags" : t(VIEWS.find(([v]) => v === view)![1])}</h1>
           {!p.saved && <p role="alert" className="rounded-lg bg-amber-100 px-4 py-3 text-amber-950">This browser is blocking storage, so changes will be lost when the page closes. Use Export to keep a copy.</p>}
           {sample && (
             <div className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-amber-500 bg-amber-100 py-2.5 pl-5 pr-2.5 text-amber-950">
@@ -138,20 +153,34 @@ export function Dashboard() {
               <Button size="sm" className="h-auto min-h-9 whitespace-normal py-1.5" onClick={startOwn}>{t("Use my own")}</Button>
             </div>
           )}
-          {view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
-            : view === "explore" ? <Explore holdings={portfolio.holdings} initial={address.split("/")[1]} key={address} settings={portfolio.settings} today={today} onAdd={(bucket, prefill) => setForm({ bucket, holding: null, prefill })} />
+          {due && <BackupNotice why={due} last={portfolio.exportedOn} onSave={backup} onLater={p.laterBackup} />}
+          {view === "flags" ? <RedFlags portfolio={portfolio} analysis={full} prices={p.prices} today={today} onEdit={(h) => setForm({ bucket: h.bucket, holding: h })} /> : view === "plan" ? <Plan key={address} initial={address.split("/")[1]} portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} /> : view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
+            : view === "explore" ? <Explore holdings={portfolio.holdings} analysis={full} initial={address.split("/")[1]} code={address.split("/")[2]} key={address} settings={portfolio.settings} today={today} onAdd={(bucket, prefill) => setForm({ bucket, holding: null, prefill })} />
               : view === "fit" ? <FitFinder settings={portfolio.settings} today={today} />
                 : (
                   <>
                     {portfolio.holdings.length > 0 ? (
                       <>
-                        <SummaryBar analysis={full} oldCount={oldCount} />
-                        <Reminders holdings={portfolio.holdings} analysis={full} today={today} />
+                        {family.length > 1 && (
+                          <fieldset className="flex flex-wrap items-center gap-2">
+                            <legend className="sr-only">Whose money</legend>
+                            {[null, ...family].map((o) => (
+                              <label key={o ?? "all"} className={cn("cursor-pointer rounded-full border bg-card px-3.5 py-1.5 text-sm transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring", person === o ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                                <input type="radio" name="who" checked={person === o} onChange={() => setWho(o)} className="sr-only" />{o === null ? "Family" : o === "Self" ? "Mine" : o}
+                              </label>
+                            ))}
+                          </fieldset>
+                        )}
+                        <SummaryBar analysis={shown} oldCount={oldCount} owed={owed} />
+                        <Reminders holdings={holdings} analysis={shown} today={today} />
                         <WhatIf saved={portfolio.settings} trial={trial} onTry={setTrial} onSave={(s) => { p.updateSettings(s); setTrial(null); }} />
-                        <div className="grid items-start gap-6 lg:grid-cols-2"><RiskChecks analysis={full} /><MoneyRing analysis={full} /></div>
-                        <CautionCards analysis={full} />
-                        <div className="grid items-start gap-6 lg:grid-cols-2"><StressTest holdings={portfolio.holdings} analysis={full} today={today} /><Timeline holdings={portfolio.holdings} analysis={full} today={today} /></div>
-                        <ComparisonTable analysis={full} />
+                        <div className="grid items-start gap-6 lg:grid-cols-2"><RiskChecks analysis={shown} /><MoneyRing analysis={shown} /></div>
+                        <CautionCards analysis={shown} />
+                        <p className="-mt-2"><a href="#flags" className="inline-flex min-h-10 items-center gap-2 font-semibold underline decoration-slate-400 underline-offset-4"><Flag aria-hidden className="size-4" />See every red flag in one place</a></p>
+                        <ShareMix holdings={holdings} analysis={shown} today={today} onPrices={(list) => p.patch({ holdings: portfolio.holdings.map((h) => list.find((x) => x.id === h.id) ?? h) }, `${list.length} share price${list.length === 1 ? "" : "s"} updated.`)} />
+                        <div className="grid items-start gap-6 lg:grid-cols-2"><StressTest holdings={holdings} analysis={shown} today={today} /><Timeline holdings={holdings} analysis={shown} today={today} action={<CalendarButton holdings={holdings} analysis={shown} today={today} advance={Boolean(portfolio.advanceTax)} />} /></div>
+                        <ComparisonTable analysis={shown} />
+                        {!person && !sample && <ThenAndNow history={portfolio.history ?? []} today={today} />}
                       </>
                     ) : (
                       <Card className="py-10 text-center sm:py-14">
@@ -161,8 +190,9 @@ export function Dashboard() {
                       </Card>
                     )}
                     <HoldingsManager
-                      holdings={portfolio.holdings} analysis={full} prices={p.prices} settings={portfolio.settings} today={today}
-                      onEdit={(bucket, holding) => setForm({ bucket, holding })} onRemove={p.removeHolding} onReplace={p.replaceHoldings} onSample={p.loadSample}
+                      holdings={holdings} all={portfolio.holdings} analysis={shown} prices={p.prices} settings={portfolio.settings} today={today}
+                      onEdit={(bucket, holding) => setForm({ bucket, holding })} onRemove={p.removeHolding} onReplace={p.replaceHoldings} onSample={p.loadSample} onBackup={backup}
+                      onRestore={(b) => p.replaceAll({ ...b, exportedOn: today, remindAfter: undefined }, "Backup restored.")}
                     />
                   </>
                 )}
@@ -182,11 +212,11 @@ export function Dashboard() {
       {p.undo ? <Toast text={p.undo.message} onClose={p.dismissUndo} action={<Button variant="ghost" size="sm" className="font-semibold hover:bg-slate-700" onClick={p.applyUndo}>{t("Undo")}</Button>} />
         : added && <Toast text={added} onClose={() => setAdded(null)} />}
 
-      {dialog === "settings" && <SettingsDialog settings={portfolio.settings} onClose={() => setDialog(null)} onSave={(s) => { p.updateSettings(s); setTrial(null); setDialog(null); }} />}
+      {dialog === "settings" && <SettingsDialog settings={portfolio.settings} family={family.filter((o) => o !== "Self")} onClose={() => setDialog(null)} onSave={(s) => { p.updateSettings(s); setTrial(null); setDialog(null); }} />}
       <Dialog open={dialog === "words"} onOpenChange={(o) => !o && setDialog(null)} title="Money words" description="Dotted words anywhere on the site open the same meanings.">
         <dl className="divide-y">{Object.entries(GLOSSARY).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => <div key={k} className="py-2.5"><dt className="font-semibold">{k}</dt><dd className="text-sm text-muted-foreground">{v}</dd></div>)}</dl>
       </Dialog>
-      {report && <Report analysis={full} settings={trial ?? portfolio.settings} today={today} sample={sample} onDone={() => setReport(false)} />}
+      {report && <Report analysis={shown} owed={owed} settings={trial ?? portfolio.settings} today={today} sample={sample} onDone={() => setReport(false)} />}
     </>
   );
 }

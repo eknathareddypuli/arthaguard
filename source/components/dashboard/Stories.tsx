@@ -48,7 +48,7 @@ export function StressTest({ holdings, analysis }: Props) {
   );
 }
 
-export function Timeline({ holdings, analysis, today }: Props) {
+export function Timeline({ holdings, analysis, today, action }: Props & { action?: React.ReactNode }) {
   const [ref, seen] = useSeen<HTMLOListElement>();
   const { reachable, events, undated } = timeline(holdings, analysis.holdings, today);
   const node = (key: string, i: number, icon: React.ReactNode, title: React.ReactNode, body: React.ReactNode, color?: string) => (
@@ -60,7 +60,7 @@ export function Timeline({ holdings, analysis, today }: Props) {
   );
   return (
     <Card>
-      <CardTitle>{t("Lock-in timeline")}</CardTitle>
+      <div className="flex flex-wrap items-start justify-between gap-3"><CardTitle>{t("Lock-in timeline")}</CardTitle>{action}</div>
       <CardDescription>When each part of your money becomes free.</CardDescription>
       <ol ref={ref} className="relative mt-6">
         <span aria-hidden className="absolute bottom-4 left-4 top-2 w-0.5 -translate-x-1/2 bg-border" style={{ transformOrigin: "top", transform: `translateX(-50%) scaleY(${seen ? 1 : 0})`, transition: "transform 0.48s ease-out" }} />

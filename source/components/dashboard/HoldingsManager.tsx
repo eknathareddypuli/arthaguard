@@ -1,5 +1,5 @@
 "use client";
-import { Download, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { Download, FileUp, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,10 +7,11 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { holdingCautions } from "@/lib/cautions";
 import { formatDate, formatInr } from "@/lib/format";
 import { holdingTag } from "@/lib/freshness";
-import { BUCKET_ORDER } from "@/lib/mathEngine";
-import type { BucketId, Holding, PortfolioAnalysis, PriceBook, Settings } from "@/lib/types";
+import { BUCKET_ORDER, instalments, isLongTerm } from "@/lib/mathEngine";
+import type { BucketId, Holding, Portfolio, PortfolioAnalysis, PriceBook, Settings } from "@/lib/types";
 import { downloadCsv, ImportDialog } from "./ImportDialog";
 import { t } from "@/lib/i18n";
+import { isShare } from "@/lib/shares";
 import { getPrefs } from "@/lib/prefs";
 import { CautionList } from "./Cautions";
 import { BUCKET_ICONS } from "./icons";
@@ -18,12 +19,16 @@ import { Rich } from "./Rich";
 import { bucketName, PriceTag, Return } from "./shared";
 
 interface Props {
-  holdings: Holding[]; analysis: PortfolioAnalysis; prices: PriceBook; settings: Settings; today: string;
+  /** `all` includes family members who are filtered out, so an import never drops them. */
+  holdings: Holding[]; all: Holding[]; analysis: PortfolioAnalysis; prices: PriceBook; settings: Settings; today: string;
   onEdit(bucket: BucketId, holding: Holding | null): void; onRemove(id: string, name: string): void;
-  onReplace(h: Holding[], message: string): void; onSample(): void;
+  onReplace(h: Holding[], message: string): void; onSample(): void; onBackup(): void; onRestore(p: Portfolio): void;
 }
 
-function details(h: Holding): string {
+function details(h: Holding, today: string): string {
+  if (isShare(h)) return `${getPrefs().private ? "Number hidden" : `${h.quantity.toLocaleString("en-IN")} shares`}, bought at ₹${h.buyPrice!.toLocaleString("en-IN")}${h.sector && h.sector !== "Not set" ? `, ${h.sector}` : ""}`;
+  if (h.bucket === "mutualFund" && h.lots) return `${h.category}, ${h.lots.length} purchase${h.lots.length === 1 ? "" : "s"} from your statement, ${formatInr(h.invested)} in all`;
+  if (h.bucket === "mutualFund" && h.sip) return `${h.category}, SIP of ${formatInr(h.sip.monthly)} a month, ${instalments(h, today).length} paid, ${formatInr(h.invested)} in all`;
   if (h.bucket === "bank") {
     const amount = h.schemeType === "RD" ? `${formatInr(h.principal)} a month` : formatInr(h.principal);
     return `${h.schemeType}, ${amount} at ${h.ratePct}%${h.maturityDate ? `, matures ${formatDate(h.maturityDate)}` : ""}`;
@@ -35,7 +40,7 @@ function details(h: Holding): string {
   return `${h.quantity} at ${h.buyCurrency === "INR" ? "₹" : ""}${h.buyPrice.toLocaleString("en-IN")}${h.buyCurrency === "USDT" ? " USDT" : ""}, ${h.venue}`;
 }
 
-export function HoldingsManager({ holdings, analysis, prices, settings, today, onEdit, onRemove, onReplace, onSample }: Props) {
+export function HoldingsManager({ holdings, all, analysis, prices, settings, today, onEdit, onRemove, onReplace, onSample, onBackup, onRestore }: Props) {
   const [tab, setTab] = useState<BucketId>("bank");
   const [importing, setImporting] = useState(false);
   const valuation = new Map(analysis.holdings.map((h) => [h.id, h]));
@@ -49,7 +54,8 @@ export function HoldingsManager({ holdings, analysis, prices, settings, today, o
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => setImporting(true)}><FileUp />{t("Import")}</Button>
-          <Button variant="outline" size="sm" disabled={!holdings.length} onClick={() => downloadCsv("arthaguard-holdings.csv", holdings, today)}><Download />{t("Export")}</Button>
+          <Button variant="outline" size="sm" disabled={!all.length} onClick={() => downloadCsv("arthaguard-holdings.csv", all, today)}><Download />{t("Export")}</Button>
+          <Button variant="outline" size="sm" disabled={!all.length} onClick={onBackup}><Save />Backup</Button>
         </div>
       </div>
 
@@ -66,7 +72,7 @@ export function HoldingsManager({ holdings, analysis, prices, settings, today, o
           const Icon = BUCKET_ICONS[b];
           return (
             <Tabs.Content key={b} value={b} className="pt-1">
-              {rows.length === 0 && <p className="py-6 text-muted-foreground">Nothing here yet. Add a holding or import a CSV file.</p>}
+              {rows.length === 0 && <p className="py-6 text-muted-foreground">Nothing here yet. Add a holding or import a file.</p>}
               <ul className="divide-y">
                 {rows.map((h) => {
                   const v = valuation.get(h.id);
@@ -76,8 +82,10 @@ export function HoldingsManager({ holdings, analysis, prices, settings, today, o
                       <div className="flex min-w-0 gap-3">
                         <span className="mt-0.5 hidden shrink-0 text-muted-foreground sm:block"><Icon /></span>
                         <div className="min-w-0">
-                        <p className="break-words font-semibold">{v.label}</p>
-                        <p className="num text-sm text-muted-foreground">{details(h)}</p>
+                        <p className="break-words font-semibold">{v.label}{h.owner && h.owner !== "Self" && <span className="font-normal text-muted-foreground"> ({h.owner})</span>}</p>
+                        <p className="num text-sm text-muted-foreground">{details(h, today)}</p>
+                        {isShare(h) && <p className="num text-sm text-muted-foreground">Tax if sold today: {formatInr(v.taxIfRealised)} ({isLongTerm(h, today) ? "long-term, 12.5% above the shared ₹1.25L" : "20%, held under a year"})</p>}
+                        {h.bucket === "mutualFund" && h.amfiCode && <a href={`#explore/fundcheck/${h.amfiCode}`} className="mt-1 inline-block text-sm font-medium underline decoration-slate-400 underline-offset-4">Check this fund</a>}
                         <CautionList className="mt-2.5" items={holdingCautions(h, v, { holdings, analysis, settings, prices, today })} fold />
                         <details className="mt-2 text-sm"><summary className="w-fit text-muted-foreground underline decoration-slate-400 underline-offset-4">Tax and rules</summary><ul className="mt-1.5 max-w-prose space-y-0.5">{v.notes.filter(Boolean).map((n) => <li key={n}><Rich text={n} /></li>)}</ul></details>
                         </div>
@@ -109,10 +117,9 @@ export function HoldingsManager({ holdings, analysis, prices, settings, today, o
           today={today}
           onClose={() => setImporting(false)}
           onSample={() => { onSample(); setImporting(false); }}
-          onImport={(list, how) => {
-            onReplace(how === "add" ? [...holdings, ...list] : list, `Imported ${list.length} holding${list.length === 1 ? "" : "s"}.`);
-            setImporting(false);
-          }}
+          holdings={all}
+          onImport={(list, message) => { onReplace(list, message); setImporting(false); }}
+          onRestore={(b) => { onRestore(b); setImporting(false); }}
         />
       )}
     </Card>

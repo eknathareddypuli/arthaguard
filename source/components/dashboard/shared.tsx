@@ -40,3 +40,9 @@ export function Rolling({ value, format }: { value: number; format(n: number): s
 export const PriceTag = ({ text, old }: { text: string; old: boolean }) => (
   <p className={cn("num text-sm", old ? "font-medium text-amber-800" : "text-muted-foreground")}>{old && <Clock aria-hidden className="mr-1 inline size-3.5 -translate-y-px" />}{text}</p>
 );
+
+/** On a phone the tab that a link opened may sit beyond the edge, so the row is scrolled to it once. */
+export const showActiveTab = (list: HTMLElement | null) => {
+  const on = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (list && on) list.scrollLeft = on.offsetLeft - (list.clientWidth - on.offsetWidth) / 2;
+};

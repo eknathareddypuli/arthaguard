@@ -1,5 +1,5 @@
 "use client";
-import { BookOpen, Check, Download, Ellipsis, Eye, EyeOff, FileText, Globe, Moon, OctagonAlert, RefreshCw, ShieldCheck, SlidersHorizontal, Sun, SunMoon } from "lucide-react";
+import { BookOpen, Check, Download, Ellipsis, Eye, EyeOff, FileText, Flag, Globe, Moon, OctagonAlert, RefreshCw, ShieldCheck, SlidersHorizontal, Sun, SunMoon } from "lucide-react";
 import { DropdownMenu as M } from "radix-ui";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,7 @@ export function Header({ night, status, busy, onRefresh, onDialog, onReport, onI
               {onReport && <M.Item className={item} onSelect={onReport}><FileText />{t("Save report")}</M.Item>}
               <M.Item className={item} onSelect={() => onDialog("settings")}><SlidersHorizontal />{t("Assumptions")}</M.Item>
               <M.Item className={item} onSelect={() => onDialog("words")}><BookOpen />Money words</M.Item>
+              <M.Item className={item} onSelect={() => { window.location.hash = "flags"; }}><Flag />Red flags</M.Item>
               <M.Item className={item} onSelect={() => { window.location.hash = "explore/scam"; }}><OctagonAlert />Scam check</M.Item>
               <M.Item className={item} onSelect={() => { window.location.hash = "privacy"; }}><ShieldCheck />{t("Privacy")}</M.Item>
               {onInstall && <M.Item className={item} onSelect={onInstall}><Download />Install app</M.Item>}

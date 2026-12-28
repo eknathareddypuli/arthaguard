@@ -7,10 +7,10 @@ import { DISCLAIMER, TAX_RULES } from "@/lib/taxRules";
 import type { PortfolioAnalysis, Settings } from "@/lib/types";
 import { BUCKETS } from "./shared";
 
-interface Props { analysis: PortfolioAnalysis; settings: Settings; today: string; sample: boolean; onDone(): void }
+interface Props { analysis: PortfolioAnalysis; settings: Settings; today: string; sample: boolean; owed: number; onDone(): void }
 
 /** Draws a print-only page and opens the browser's print window, where "Save as PDF" is a choice. */
-export function Report({ analysis, settings, today, sample, onDone }: Props) {
+export function Report({ analysis, settings, today, sample, owed, onDone }: Props) {
   useEffect(() => {
     const title = document.title;
     document.title = `ArthaGuard report ${today}`;
@@ -35,8 +35,9 @@ export function Report({ analysis, settings, today, sample, onDone }: Props) {
         <p>{formatDate(today)}</p>
       </header>
       <dl style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginTop: 14 }}>
-        {[["Total net worth", formatInr(m.totalValueInr)], ["Post-tax yield", formatPct(m.postTaxYieldPct)], ["After inflation", formatPct(m.realReturnPct, 1, true)], ["Risk score", `${m.riskScore} (${analysis.riskRating})`]].map(([l, v]) => <div key={l}><dt style={{ color: "#526079" }}>{l}</dt><dd style={{ fontSize: 18, fontWeight: 700 }}>{v}</dd></div>)}
+        {[["Total net worth", formatInr(m.totalValueInr - owed)], ["Post-tax yield", formatPct(m.postTaxYieldPct)], ["After inflation", formatPct(m.realReturnPct, 1, true)], ["Risk score", `${m.riskScore} (${analysis.riskRating})`]].map(([l, v]) => <div key={l}><dt style={{ color: "#526079" }}>{l}</dt><dd style={{ fontSize: 18, fontWeight: 700 }}>{v}</dd></div>)}
       </dl>
+      {owed > 0 && <p style={{ marginTop: 8, color: "#526079" }}>{formatInr(m.totalValueInr)} owned, less {formatInr(owed)} in loans.</p>}
       <h2 style={h2}>Holdings</h2>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead><tr style={{ textAlign: "left" }}>{["Holding", "Value", "Share", "Before tax", "After tax", "After inflation", "Risk"].map((h, i) => <th key={h} style={i > 0 && i < 6 ? right : cell}>{h}</th>)}</tr></thead>

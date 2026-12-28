@@ -122,7 +122,7 @@ const FIXED = [
 
 /** Only single purchases can be replayed; instalments and payouts would need every date. */
 const isLump = (h: Holding, v: HoldingValuation | undefined) =>
-  v !== undefined && v.invested > 0 && (h.bucket === "mutualFund" || h.bucket === "crypto" || (h.bucket === "other" && h.ratePct === null) || (h.bucket === "bank" && ["FD", "NSC", "KVP", "SGB"].includes(h.schemeType)));
+  v !== undefined && v.invested > 0 && ((h.bucket === "mutualFund" && !h.sip && !((h.lots?.length ?? 0) > 1)) || h.bucket === "crypto" || (h.bucket === "other" && h.ratePct === null) || (h.bucket === "bank" && ["FD", "NSC", "KVP", "SGB"].includes(h.schemeType)));
 const startOf = (h: Holding) => ("purchaseDate" in h ? h.purchaseDate : h.startDate);
 
 interface Row extends PastRow { id: string; name: string; detail: string; mine?: boolean; remove?: () => void; missing?: string }
