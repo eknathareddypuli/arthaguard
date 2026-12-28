@@ -30,7 +30,10 @@ export const TAX_SLABS = [0, 5, 10, 15, 20, 25, 30] as const;
 /** ISO calendar date, YYYY-MM-DD. */
 export type IsoDate = string;
 
-export interface BankHolding {
+/** Day the figures were last typed in, set on save. Absent on samples and imports. */
+interface Entered { enteredOn?: IsoDate }
+
+export interface BankHolding extends Entered {
   id: string;
   bucket: "bank";
   bankName: string;
@@ -49,7 +52,7 @@ export interface BankHolding {
   originalSubscriber: boolean;
 }
 
-export interface MutualFundHolding {
+export interface MutualFundHolding extends Entered {
   id: string;
   bucket: "mutualFund";
   schemeName: string;
@@ -64,7 +67,7 @@ export interface MutualFundHolding {
   purchaseDate: IsoDate;
 }
 
-export interface CryptoHolding {
+export interface CryptoHolding extends Entered {
   id: string;
   bucket: "crypto";
   symbol: string;
@@ -77,7 +80,7 @@ export interface CryptoHolding {
   purchaseDate: IsoDate;
 }
 
-export interface InsuranceHolding {
+export interface InsuranceHolding extends Entered {
   id: string;
   bucket: "insurance";
   policyName: string;
@@ -94,7 +97,10 @@ export interface InsuranceHolding {
   surrenderValue: number;
 }
 
-export interface OtherHolding {
+export const GOLD_PURITIES = [24, 22, 18] as const;
+export type GoldPurity = (typeof GOLD_PURITIES)[number];
+
+export interface OtherHolding extends Entered {
   id: string;
   bucket: "other";
   kind: OtherKind;
@@ -103,6 +109,9 @@ export interface OtherHolding {
   currentValue: number;
   /** EPF and NPS only: contributions vary, so growth cannot be worked out from two amounts. */
   ratePct: number | null;
+  /** Physical gold only: with grams, value = grams x purity x the international gold price. */
+  grams?: number | null;
+  purity?: GoldPurity;
   purchaseDate: IsoDate;
 }
 
@@ -121,13 +130,16 @@ export interface Portfolio {
   holdings: Holding[];
 }
 
-export type PriceSource = "live" | "stale" | "sample" | "unavailable";
+/** daily = from the file a scheduled GitHub job saves beside the site. */
+export type PriceSource = "live" | "daily" | "stale" | "sample" | "unavailable";
 
 export interface PriceQuote {
   price: number | null;
   source: PriceSource;
   /** NAV date for funds, fetch time for crypto. */
   asOf: string | null;
+  /** Move since the last published price: 24 hours for tokens, one working day for NAVs and gold. */
+  changePct?: number | null;
 }
 
 export interface PriceBook {
@@ -135,6 +147,10 @@ export interface PriceBook {
   crypto: Record<string, PriceQuote>;
   /** Keyed by AMFI scheme code. */
   nav: Record<string, PriceQuote>;
+  /** One gram of 24K gold in INR, international price without Indian duty or GST. */
+  gold?: PriceQuote;
+  /** One US dollar in INR. */
+  usdInr?: PriceQuote;
   fetchedAt: string | null;
 }
 
@@ -162,6 +178,8 @@ export interface HoldingValuation {
   risk: RiskRating;
   notes: string[];
   valuedBy: ValuationSource;
+  /** Change in value since the last published price. null when the value does not follow one. */
+  dayChangeInr: number | null;
 }
 
 export interface BucketSummary {
@@ -229,6 +247,8 @@ export interface PortfolioAnalysis {
   buckets: BucketSummary[];
   metrics: PortfolioMetrics;
   flags: RiskFlag[];
+  /** Sum of the known daily moves. null when nothing held has one. */
+  day: { changeInr: number; count: number } | null;
   riskRating: RiskRating;
 }
 

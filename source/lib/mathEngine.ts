@@ -22,6 +22,7 @@ import type {
   PortfolioAnalysis,
   PortfolioMetrics,
   PriceBook,
+  PriceQuote,
   RiskFlag,
   RiskRating,
   Settings,
@@ -383,6 +384,11 @@ function valueInsurance(h: InsuranceHolding, all: readonly InsuranceHolding[], s
 
 /* ---------- retirement, gold and shares ---------- */
 
+/** Grams x purity x gold price. null when the holding does not follow the live price. */
+export function goldValue(h: Pick<OtherHolding, "kind" | "grams" | "purity">, prices: PriceBook): number | null {
+  return h.kind === "Gold" && h.grams && prices.gold?.price ? h.grams * ((h.purity ?? 24) / 24) * prices.gold.price : null;
+}
+
 export function otherTaxPct(h: OtherHolding, settings: Settings, today: IsoDate, taxableShare: number): number {
   const over = (n: number) => addMonths(h.purchaseDate, n) < today;
   const t = TAX_RULES;
@@ -404,7 +410,9 @@ const OTHER_FACTS: Record<OtherHolding["kind"], Pick<Draft, "liquidity" | "liqui
   "Shares and equity ETFs": { liquidity: "t2", liquidityLabel: "T+1", protection: "SEBI regulated, not insured", risk: "Very High", note: "20% on gains up to 12 months, then 12.5% above the shared ₹1.25L yearly limit." },
 };
 
-function valueOther(h: OtherHolding, settings: Settings, today: IsoDate, taxableShare: number): Draft {
+function valueOther(o: OtherHolding, settings: Settings, today: IsoDate, taxableShare: number, prices: PriceBook): Draft {
+  const live = goldValue(o, prices);
+  const h = live === null ? o : { ...o, currentValue: live };
   const { note, ...facts } = OTHER_FACTS[h.kind];
   const tax = (Math.max(0, h.currentValue - h.invested) * otherTaxPct(h, settings, today, taxableShare)) / 100;
   const pre = h.ratePct !== null ? { pct: h.ratePct, annualised: true } : periodReturn(h.invested, h.currentValue, h.purchaseDate, today);
@@ -412,13 +420,26 @@ function valueOther(h: OtherHolding, settings: Settings, today: IsoDate, taxable
   return {
     id: h.id, bucket: "other", label: h.name, subType: h.kind, invested: h.invested, value: h.currentValue,
     preTaxPct: pre.pct, postTaxPct: post.pct, annualised: pre.annualised, taxIfRealised: tax,
-    ...facts, notes: [note], valuedBy: "entered",
+    ...facts, notes: live === null ? [note] : [note, "Follows the international gold price. Indian shops charge more, because of duty and GST, and pay less when they take it back."],
+    valuedBy: live === null ? "entered" : prices.gold!.source,
   };
 }
 
 /* ---------- portfolio ---------- */
 
-type Draft = Omit<HoldingValuation, "weightPct" | "realPct">;
+type Draft = Omit<HoldingValuation, "weightPct" | "realPct" | "dayChangeInr">;
+
+/** The published price a holding's value follows, if any. */
+export function quoteFor(h: Holding, prices: PriceBook): PriceQuote | undefined {
+  if (h.bucket === "mutualFund") return h.units && h.amfiCode ? prices.nav[h.amfiCode] : undefined;
+  if (h.bucket === "crypto") return prices.crypto[priceKey(h)];
+  return h.bucket === "other" && goldValue(h, prices) !== null ? prices.gold : undefined;
+}
+
+function dayChange(h: Holding, value: number, prices: PriceBook): number | null {
+  const pct = quoteFor(h, prices)?.changePct;
+  return pct === null || pct === undefined || pct <= -100 ? null : value - value / (1 + pct / 100);
+}
 
 const RISK_POINTS: Record<RiskRating, number> = { Low: 10, Moderate: 35, High: 65, "Very High": 95 };
 export const BUCKET_ORDER: readonly BucketId[] = ["bank", "mutualFund", "crypto", "insurance", "other"];
@@ -453,21 +474,29 @@ export function ltcgTaxableShare(funds: readonly MutualFundHolding[], prices: Pr
 
 /** DICGC cover is per depositor per bank, so deposits are grouped by bank first. */
 export function uninsuredDeposits(holdings: readonly BankHolding[], today: IsoDate): number {
+  return sum([...depositsByBank(holdings, today).values()], (v) => Math.max(0, v - TAX_RULES.dicgcLimitInr));
+}
+export const bankKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** Insured kinds of deposit, interest included, added up for each bank. */
+export function depositsByBank(holdings: readonly BankHolding[], today: IsoDate): Map<string, number> {
   const perBank = new Map<string, number>();
   for (const h of holdings) {
     if (!DICGC_SCHEMES.has(h.schemeType)) continue;
-    const key = h.bankName.trim().toLowerCase().replace(/\s+/g, " ");
+    const key = bankKey(h.bankName);
     perBank.set(key, (perBank.get(key) ?? 0) + bankAccrual(h, today).value);
   }
-  return sum([...perBank.values()], (v) => Math.max(0, v - TAX_RULES.dicgcLimitInr));
+  return perBank;
 }
+
+export const overlapGroup = (c: MfCategory) => (c === "Flexi Cap" || c === "Large Cap" ? "large-company" : c);
 
 /** Funds that share a category, or that both hold mostly large companies. */
 export function overlappingFunds(funds: readonly MutualFundHolding[]): number {
   const groups = new Map<string, number>();
   for (const f of funds) {
     if (!isEquityTaxed(f.category)) continue;
-    const key = f.category === "Flexi Cap" || f.category === "Large Cap" ? "large-company" : f.category;
+    const key = overlapGroup(f.category);
     groups.set(key, (groups.get(key) ?? 0) + 1);
   }
   return sum([...groups.values()], (n) => (n > 1 ? n : 0));
@@ -522,11 +551,12 @@ export function analyzePortfolio(p: Portfolio, prices: PriceBook, today: IsoDate
       : h.bucket === "mutualFund" ? valueFund(h, settings, today, prices, share)
         : h.bucket === "crypto" ? valueCrypto(h, settings, today, prices)
           : h.bucket === "insurance" ? valueInsurance(h, policies, settings, today)
-            : valueOther(h, settings, today, share),
+            : valueOther(h, settings, today, share, prices),
   );
   const total = sum(drafts, (d) => d.value);
-  const holdings: HoldingValuation[] = drafts.map((d) => ({
+  const holdings: HoldingValuation[] = drafts.map((d, i) => ({
     ...d,
+    dayChangeInr: dayChange(p.holdings[i], d.value, prices),
     weightPct: pctOf(d.value, total),
     realPct: realReturnPct(d.postTaxPct, settings.inflationPct),
   }));
@@ -597,5 +627,7 @@ export function analyzePortfolio(p: Portfolio, prices: PriceBook, today: IsoDate
       ))
     : 0;
 
-  return { holdings, buckets, flags, riskRating: ratingFromScore(riskScore), metrics: { ...partial, riskScore } };
+  const moved = holdings.filter((h) => h.dayChangeInr !== null);
+  const day = moved.length ? { changeInr: sum(moved, (h) => h.dayChangeInr!), count: moved.length } : null;
+  return { holdings, buckets, flags, day, riskRating: ratingFromScore(riskScore), metrics: { ...partial, riskScore } };
 }

@@ -2,7 +2,7 @@
 
 A free, educational portfolio check for Indian retail investors: bank and government schemes, mutual funds, crypto, insurance, retirement money and gold side by side, after tax and inflation. It explains risks. It does not advise, and it is not a SEBI-registered Investment Adviser.
 
-It is a static website. There is no server, login, database, API key or AI. Everything is calculated in the visitor's browser and saved there. `index.html` works alone; the small files beside it add the custom domain, installation and offline use.
+It is a static website. There is no server, login, database, API key or AI. Everything is calculated in the visitor's browser and saved there. `index.html` works alone; the small files beside it add the custom domain, installation, offline use and the daily price file.
 
 Live at https://arthaguard.eknathalabs.com
 
@@ -17,6 +17,12 @@ npm run check    # types, tests, and the finished website in site/
 ```
 
 Upload everything in `site/` to the root of the GitHub Pages repo.
+
+## Daily price file
+
+`.github/workflows/daily-prices.yml` (kept here as `scripts/daily-prices.yml`) runs twice a day on GitHub, with no key or secret. It runs `source/scripts/update-prices.mjs`, which saves every open fund's NAV (from AMFI), gold, the dollar rate and 24 tokens to `data/latest.json`, then asks GitHub Pages to publish it. The site reads that file only when a live source does not answer. The same run opens an issue called "Rates need an update" when scheme rates are about to end or bank rates are more than 45 days old.
+
+Folders that start with a dot are hidden on many computers and easy to miss when uploading. If `.github` is not in the repo, choose **Add file > Create new file** on GitHub, name it `.github/workflows/daily-prices.yml`, and paste in the text of `daily-prices-copy.txt`. The site works without it.
 
 ## Update the rates (no build needed)
 
@@ -38,8 +44,12 @@ Until then, visitors see a notice once `validUntil` has passed.
 | `lib/glossary.ts` | One-line meanings of finance words |
 | `lib/prefs.ts` | Theme, language and private mode |
 | `scripts/` | Build script, offline worker, app manifest and icons |
+| `lib/cautions.ts` | Cautions beside a holding, form, bank, fund, token or swap, and the date reminders |
+| `lib/freshness.ts` | Price tags, and when a value counts as old |
+| `lib/melt.ts`, `components/home/` | The home page and its example |
+| `scripts/update-prices.mjs` | The daily job |
 | `lib/marketData.ts` | Fund search and history, and the 250-token list |
-| `lib/prices.ts` | Live prices from mfapi.in and CoinGecko, with cache and fallbacks |
+| `lib/prices.ts` | Live prices, with cache and fallbacks |
 | `lib/samplePortfolio.ts` | Sample holdings and fallback prices |
 | `lib/validation.ts` | Input checks, including refusal of PAN and account numbers |
 | `tests/helpers/wordingRules.ts` | Tests fail if card text advises, predicts or names a product |
@@ -67,7 +77,11 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 
 ## Definitions and limits
 
-- **Prices**: CoinGecko's keyless limit is about 5 calls a minute per IP address. When it is reached, the last known price is shown and labelled. The stored fallback crypto prices are round placeholders, labelled "Sample price".
+- **Prices**: CoinGecko's keyless limit is about 5 calls a minute per IP address. When a source fails, the newer of the last known price and the daily file is shown, with its time.
+- **NAVs** come out once a working day. mfapi.in lets a browser read them only through its dated address (`?startDate=&endDate=`), not `/latest`. A NAV turns amber after three working days without a new one, which allows for a holiday.
+- **Gold** is the international price from xaus.com, before Indian duty and GST. That source asks for a link, shown in the Privacy window and the home page's source list.
+- **Old values**: tokens after 1 hour, gold after 36 hours, typed values after 90 days.
+- **High rate caution**: more than 1 point above the middle rate of the listed banks for that term.
 - **Emergency money**: savings, debt funds, and deposits maturing within 30 days. Fixed deposits that could be broken early are not counted.
 - **Yields** look back. Deposits use the contracted rate. Funds, gold and crypto use CAGR, or the plain return under 12 months.
 - **Risk score**: asset risk weighted by value (10 to 95), plus 8, 5 or 2 points for each high, medium or low flag. It is a design choice, not an industry standard.

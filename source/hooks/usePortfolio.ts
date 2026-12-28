@@ -75,8 +75,9 @@ export function usePortfolio() {
     [portfolio, prices, today],
   );
 
-  const saveHolding = (h: Holding) => {
-    if (!portfolio) return;
+  const saveHolding = (typed: Holding) => {
+    if (!portfolio || !today) return;
+    const h = { ...typed, enteredOn: today };
     const exists = portfolio.holdings.some((x) => x.id === h.id);
     commit({ ...portfolio, holdings: exists ? portfolio.holdings.map((x) => (x.id === h.id ? h : x)) : [...portfolio.holdings, h] });
     setUndo(null);

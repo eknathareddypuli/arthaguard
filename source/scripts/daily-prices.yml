@@ -1,0 +1,35 @@
+# Saves the latest fund, gold, dollar and token prices into data/latest.json.
+# It needs no key or secret of yours. GitHub gives each run its own temporary access to this repo only.
+name: Daily prices
+on:
+  schedule:
+    - cron: "10 18 * * *" # 11:40 pm in India, after most NAVs are out
+    - cron: "40 3 * * *" #   9:10 am in India, for the late ones
+  workflow_dispatch:
+permissions:
+  contents: write # save data/latest.json
+  issues: write # open the "Rates need an update" reminder
+  pages: write # ask GitHub Pages to publish the new file
+concurrency: daily-prices
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node source/scripts/update-prices.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add data/latest.json
+          git diff --cached --quiet && echo "Nothing new" && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update daily prices"
+          git pull --rebase
+          git push
+          # A commit made by a workflow does not publish the site by itself, so ask for it.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

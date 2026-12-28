@@ -6,6 +6,9 @@ const HIDDEN = "₹•••••";
 /** For prices anyone can look up. Private mode does not hide these. */
 export const formatPrice = (n: number) => (n >= 100 ? inr0.format(Math.round(n)) : `₹${n.toPrecision(3)}`);
 
+/** Whole rupees for example figures, which private mode has no reason to hide. */
+export const exampleInr = (n: number) => inr0.format(Math.round(n) || 0);
+
 /** The visitor's own amounts. Private mode replaces them with dots, so they are not in the page at all. */
 export const formatInr = (n: number) => (getPrefs().private ? HIDDEN : inr0.format(Math.round(n) || 0));
 
@@ -15,6 +18,7 @@ export const formatInrShort = (n: number) => (getPrefs().private ? HIDDEN : shor
 export function shortInr(n: number): string {
   const abs = Math.abs(n);
   const sign = n < 0 ? "-" : "";
+  if (abs >= 1e12) return `${sign}₹${(abs / 1e12).toFixed(2)} lakh Cr`;
   if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`;
   if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`;
   return inr0.format(Math.round(n) || 0);

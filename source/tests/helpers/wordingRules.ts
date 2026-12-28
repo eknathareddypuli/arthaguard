@@ -6,12 +6,12 @@ import type { CautionCard, PortfolioMetrics } from "@/lib/types";
 
 const ACTION = "(?:buy|buying|sell|selling|switch|switching|invest|investing|redeem|redeeming|exit|exiting|move|moving|shift|shifting|reduce|reducing|increase|increasing|trim|trimming|rebalance|rebalancing|diversify|diversifying|allocate|allocating|book|booking|accumulate|add|adding|hold|holding|open|opening)";
 
-const ADVICE: RegExp[] = [
+export const ADVICE: RegExp[] = [
   new RegExp(`\\b(?:you should|you must|you need to|you ought to|we recommend|i recommend|we suggest|i suggest|i'd suggest|it is time to|it's time to|it is advisable|better to|best to|consider|advised to|try to|aim to|make sure to)\\b[^.?!]{0,60}\\b${ACTION}\\b`, "i"),
   new RegExp(`(?:^|[.!?:]\\s+|\\n\\s*(?:[-*]\\s*)?)(?:please\\s+)?(?:buy|sell|switch|invest|redeem|exit|move|shift|reduce|increase|trim|rebalance|diversify|allocate|book|accumulate)\\s+(?:your|the|some|a|an|more|into|in|to|from|out|all|part|any|this|these|crypto|gold|equity|funds?|deposits?)\\b`, "i"),
 ];
 
-const PREDICTION: RegExp[] = [
+export const PREDICTION: RegExp[] = [
   /\b(?:will|shall|is going to|are going to|is likely to|are likely to|is expected to|are expected to|is set to|are set to|guaranteed to|bound to)\b[^.?!]{0,30}\b(?:rise|grow|outperform|underperform|double|triple|fall|crash|recover|rally|appreciate|deliver|generate)\b/i,
   /\b(?:guaranteed|assured|risk-free) returns?\b/i,
   /\btarget price\b/i,

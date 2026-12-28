@@ -6,7 +6,7 @@ import { holdingSchema } from "./validation";
 export const CSV_COLUMNS = [
   "bucket", "name", "type", "amount", "current_value", "rate_pct", "start_date", "maturity_date",
   "tax_slab_pct", "original_subscriber", "amfi_code", "units", "holding_months", "quantity", "buy_price", "buy_currency", "coin_id",
-  "premium_years", "maturity_amount", "sum_assured",
+  "premium_years", "maturity_amount", "sum_assured", "grams", "purity",
 ] as const;
 type Row = Record<(typeof CSV_COLUMNS)[number], string>;
 
@@ -107,7 +107,7 @@ function toHolding(r: Row, today: IsoDate, id: string): unknown {
         sumAssured: num(r.sum_assured), surrenderValue: num(r.current_value),
       };
     case "other":
-      return { id, bucket: "other", kind: match(r.type, OTHER_KINDS), name: r.name, invested: num(r.amount), currentValue: num(r.current_value), ratePct: num(r.rate_pct), purchaseDate };
+      return { id, bucket: "other", kind: match(r.type, OTHER_KINDS), name: r.name, invested: num(r.amount), currentValue: num(r.current_value), ratePct: num(r.rate_pct), purchaseDate, ...(r.grams ? { grams: num(r.grams), purity: num(r.purity.replace(/k$/i, "")) ?? 24 } : {}) };
     default:
       return { id, bucket: r.bucket };
   }
@@ -130,7 +130,7 @@ export function holdingsToCsv(holdings: readonly Holding[], today: IsoDate): str
           : h.bucket === "insurance"
             ? { bucket: "insurance", name: h.policyName, type: h.policyType, amount: h.annualPremium, premium_years: h.premiumYears, start_date: h.startDate, maturity_date: h.maturityDate, maturity_amount: h.maturityAmount, sum_assured: h.sumAssured, current_value: h.surrenderValue }
             : h.bucket === "other"
-              ? { bucket: "other", name: h.name, type: h.kind, amount: h.invested, current_value: h.currentValue, rate_pct: h.ratePct, start_date: h.purchaseDate }
+              ? { bucket: "other", name: h.name, type: h.kind, amount: h.invested, current_value: h.currentValue, rate_pct: h.ratePct, start_date: h.purchaseDate, grams: h.grams ?? null, purity: h.grams ? h.purity ?? 24 : null }
           : { bucket: "crypto", coin_id: h.coinId, name: h.symbol, type: h.venue, quantity: h.quantity, buy_price: h.buyPrice, buy_currency: h.buyCurrency, start_date: h.purchaseDate, holding_months: monthsBetween(h.purchaseDate, today) };
     return CSV_COLUMNS.map((c) => escapeCell(r[c] ?? null)).join(",");
   });

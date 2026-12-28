@@ -8,7 +8,9 @@ import { createSamplePortfolio, DEFAULT_SETTINGS, fallbackPrices } from "@/lib/s
 import type { BankHolding, CryptoHolding, Holding, MutualFundHolding, Portfolio } from "@/lib/types";
 
 const TODAY = "2026-12-27";
-const prices = fallbackPrices();
+// Round prices keep the expected results easy to check by hand.
+const real = fallbackPrices();
+const prices = { ...real, crypto: { ...real.crypto, BTC: { ...real.crypto.BTC, price: 6_000_000 }, USDT: { ...real.crypto.USDT, price: 92 } } };
 const bank = (o: Partial<BankHolding> = {}): BankHolding => ({
   id: "b", bucket: "bank", bankName: "Bank A", schemeType: "FD", principal: 100_000, ratePct: 7, startDate: "2025-12-27",
   maturityDate: "2028-12-27", taxSlabPct: null, currentValue: null, originalSubscriber: false, ...o,

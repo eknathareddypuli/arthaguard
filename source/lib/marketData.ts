@@ -1,6 +1,6 @@
 /** Fund search, fund history and the crypto list, fetched by the visitor's browser without a key. */
-import { addMonths, yearsBetween } from "./dates";
-import { PRICE_URLS } from "./prices";
+import { addMonths, todayInIndia, yearsBetween } from "./dates";
+import { navUrl, PRICE_URLS } from "./prices";
 import type { IsoDate, MfCategory } from "./types";
 import type { PastTax } from "./compare";
 
@@ -49,7 +49,7 @@ export function parseHistory(code: string, raw: RawHistory): FundHistory {
   if (!points.length) throw new Error("No NAV history was found for this fund.");
   return { code, name: raw.meta?.scheme_name ?? `Scheme ${code}`, category: raw.meta?.scheme_category ?? "", points };
 }
-export const fundHistory = async (code: string) => parseHistory(code, await getJson<RawHistory>(`${PRICE_URLS.nav}/mf/${code}`));
+export const fundHistory = async (code: string) => parseHistory(code, await getJson<RawHistory>(navUrl(code, "1990-01-01", todayInIndia())));
 
 /** Last NAV on or before a date, if the fund existed and was priced within the ten days before it. */
 export function navOn(h: FundHistory, date: IsoDate): number | null {
@@ -99,13 +99,13 @@ export function categoryOf(official: string, name: string): { category: MfCatego
 
 /* ---------- crypto ---------- */
 
-export interface Coin { id: string; symbol: string; name: string; rank: number; price: number; marketCap: number; change1y: number | null; fromPeakPct: number | null }
-interface RawCoin { id: string; symbol: string; name: string; market_cap_rank: number | null; current_price: number | null; market_cap: number | null; ath_change_percentage: number | null; price_change_percentage_1y_in_currency?: number | null }
+export interface Coin { id: string; symbol: string; name: string; rank: number; price: number; marketCap: number; change1d: number | null; change1y: number | null; fromPeakPct: number | null }
+interface RawCoin { id: string; symbol: string; name: string; market_cap_rank: number | null; current_price: number | null; market_cap: number | null; ath_change_percentage: number | null; price_change_percentage_24h?: number | null; price_change_percentage_1y_in_currency?: number | null }
 
 export async function topCoins(): Promise<Coin[]> {
   const raw = await getJson<RawCoin[]>(`${PRICE_URLS.crypto}/coins/markets?vs_currency=inr&order=market_cap_desc&per_page=250&page=1&price_change_percentage=1y`);
   return raw.filter((c) => c.current_price).map((c, i) => ({
     id: c.id, symbol: c.symbol.toUpperCase(), name: c.name, rank: c.market_cap_rank ?? i + 1, price: c.current_price!, marketCap: c.market_cap ?? 0,
-    change1y: c.price_change_percentage_1y_in_currency ?? null, fromPeakPct: c.ath_change_percentage,
+    change1d: c.price_change_percentage_24h ?? null, change1y: c.price_change_percentage_1y_in_currency ?? null, fromPeakPct: c.ath_change_percentage,
   }));
 }

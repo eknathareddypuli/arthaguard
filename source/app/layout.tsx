@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "@fontsource-variable/anek-latin";
+import "@fontsource-variable/anek-latin/standard.css";
 import "./globals.css";
 
 const title = "ArthaGuard: see the risks in your portfolio";

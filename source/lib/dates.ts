@@ -29,4 +29,12 @@ export function monthsBetween(from: IsoDate, to: IsoDate): number {
   return addMonths(from, guess) <= to ? guess : guess - 1;
 }
 
+/** Working days (Monday to Friday) after `from`, up to and including `to`. Holidays are not known here. */
+export function weekdaysAfter(from: IsoDate, to: IsoDate): number {
+  let n = 0;
+  for (let t = utc(from) + DAY; t <= utc(to); t += DAY) { const d = new Date(t).getUTCDay(); if (d !== 0 && d !== 6) n++; }
+  return n;
+}
+export const addDays = (d: IsoDate, n: number): IsoDate => new Date(utc(d) + n * DAY).toISOString().slice(0, 10);
+
 export const minDate = (a: IsoDate, b: IsoDate) => (a < b ? a : b);
