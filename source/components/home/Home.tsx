@@ -108,6 +108,16 @@ const TOOLS = [
   ["no-cost-emi", "Is no-cost EMI really free?", "The lost discount and fees, as a yearly rate."],
   ["credit-card-cost", "What does the minimum payment cost?", "The months and the interest on a card balance."],
   ["rent-or-buy", "Rent or buy?", "How much home prices must rise for buying to come out ahead."],
+  ["old-or-new-regime", "Old tax regime or new?", "Your tax both ways, and where they are level."],
+  ["health-policy-check", "Will my health policy really pay?", "Ten questions that show its weak spots."],
+  ["find-lost-money", "Is there money I forgot?", "Old deposits, shares, PF and policies, with the official searches."],
+  ["fd-ladder", "How do I build an FD ladder?", "One sum, with part of it free every year."],
+  ["break-fd", "Should this FD be broken?", "The penalty against the better rate."],
+];
+const EARN = [
+  ["No commission", "No bank, fund, insurer or broker pays to be shown here. No link earns anything."],
+  ["No sale of your data", "There is nothing to sell. Your amounts never leave your browser."],
+  ["Who pays, then?", "The person who builds it. ArthaGuard is one of the free tools at EknathaLabs, and it costs little to run because there is no server."],
 ];
 const QUESTIONS = [
   ["Is this investment advice?", "No. ArthaGuard explains risks and works out numbers. It never tells you what to buy or sell, and it is not a SEBI-registered Investment Adviser. For a decision that matters, speak to one."],
@@ -232,6 +242,12 @@ export function Home({ prices, today, strip, onOwn, onSample }: Props) {
             <ul className="wide mt-8 grid gap-x-14 gap-y-3 text-2xl sm:grid-cols-2 sm:text-3xl">
               {["No login.", "No adverts.", "Nothing to sell you.", "We never tell you what to buy."].map((x) => <li key={x}>{x}</li>)}
             </ul>
+          </Section>
+
+          <Section title="How we earn" lead="We do not. Ask any free money app this question, because someone is paying for it.">
+            <dl className="mt-8 grid gap-x-14 gap-y-7 md:grid-cols-3">
+              {EARN.map(([a, b]) => <div key={a} className="border-t pt-4"><dt className="text-xl font-semibold">{a}</dt><dd className="mt-1.5 max-w-[38ch] text-muted-foreground">{b}</dd></div>)}
+            </dl>
           </Section>
 
           <Section title="Where the numbers come from" lead="Every source, with how often it changes.">

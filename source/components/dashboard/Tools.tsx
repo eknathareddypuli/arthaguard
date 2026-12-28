@@ -9,17 +9,21 @@ import { BUDGET, touchesOf } from "@/lib/budget";
 import { emiOf } from "@/lib/everyday";
 import { afford } from "@/lib/everyday";
 import { formatDate, formatInr, formatPct } from "@/lib/format";
-import { EMERGENCY_MONTHS } from "@/lib/money";
+import { EMERGENCY_MONTHS, linkedGoals } from "@/lib/money";
 import { ownerOf } from "@/lib/mathEngine";
 import { gainTax, openGains } from "@/lib/rhythm";
 import { TAX_RULES } from "@/lib/taxRules";
 import type { BankHolding, Portfolio, PortfolioAnalysis } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { GainWords, reportFor } from "./Sold";
 
 const GROUPS: { name: string; tools: [string, string, string][] }[] = [
   { name: "Before you spend", tools: [["#afford", "Can I Afford This?", "What a purchase does to your ready money."], ["no-cost-emi/", "EMI or Cash", "The real cost behind a no-cost EMI."], ["credit-card-cost/", "Credit Card Cost", "What paying only the minimum adds up to."], ["gold-bill-check/", "Gold Before You Buy", "Check a jeweller's bill line by line."], ["rent-or-buy/", "Rent or Buy", "How much prices must rise for buying to win."]] },
   { name: "Before you invest", tools: [["#compare", "Compare", "Leaving one holding for another, with every cost."], ["#fit", "Find what fits", "Kinds of investment that suit a goal."], ["fd-after-tax/", "FD after tax", "What a deposit leaves you."], ["lic-policy-return/", "LIC policy return", "The yearly return inside a quote."], ["scam-check/", "Scam check", "Seven warning signs, then where to verify."]] },
-  { name: "Tax and seasons", tools: [["#plan/tax", "Advance Tax Planner", "What is due, and when."], ["#return", "Return Filing Helper", "The papers your own holdings call for."], ["#budget", "Budget Day", "Which rules touch what you own."], ["#year", "Year in Money", "The tax year on one page."]] },
+  { name: "Deposits", tools: [["#plan/deposits", "Break This FD?", "The penalty against the better rate, for your own deposits."], ["fd-ladder/", "FD Ladder", "One sum, with part of it free every year."]] },
+  { name: "Plan ahead", tools: [["#plan/mix", "My Target Mix", "How far you have moved from the split you chose."], ["#plan/goals", "My Life on One Line", "Goals, loans and deposits in the order they come."], ["#plan/retire", "Retirement Buckets", "Money split by when it will be spent."], ["#plan/retire", "Retiring in a Bad Year", "Your plan, dropped into the real past."]] },
+  { name: "For the family", tools: [["health-policy-check/", "Health Policy Check", "Ten questions to ask the policy you have."], ["find-lost-money/", "Find Lost Money", "Official searches for old deposits, shares, PF and policies."], ["#plan/family", "Family File", "What exists and where the papers are, printed."]] },
+  { name: "Tax and seasons", tools: [["#sold", "What I Sold", "Gains report, tax-free room, crypto sheet and a pack for your CA."], ["old-or-new-regime/", "Old or New Regime", "Your tax both ways."], ["#plan/tax", "Advance Tax Planner", "What is due, and when."], ["#return", "Return Filing Helper", "The papers your own holdings call for."], ["#budget", "Budget Day", "Which rules touch what you own."], ["#year", "Year in Money", "The tax year on one page."]] },
 ];
 export function Tools() {
   return (
@@ -46,7 +50,7 @@ export function Afford({ portfolio, analysis }: Props) {
   const ok = price > 0 && spend > 0 && months >= 1 && months <= 360 && rate >= 0 && rate <= 60;
   const hasRate = v.rate.trim() !== "";
   const r = ok ? afford({ price, ready, spend, emi: hasRate ? emiOf(price, rate, Math.round(months)) : 0, months: Math.round(months) }) : null;
-  const goals = (portfolio.goals ?? []).filter((g) => g.saved > 0);
+  const goals = linkedGoals(portfolio.goals, analysis).filter((g) => g.saved > 0);
   const m = (n: number | null, was?: number | null) => <span className={cn(n !== null && n < EMERGENCY_MONTHS.thin && "text-rose-700", was === undefined && "")}>{n === null ? "" : `${n.toFixed(1)} months`}</span>;
   return (
     <div className="space-y-4">
@@ -157,6 +161,8 @@ export function ReturnHelper({ portfolio, today }: Props) {
     ["paid", "Receipts for advance tax you paid", "With the date and challan number."],
     ["bank", "A bank account checked on the tax site", "Refunds go only to an account that has been validated there."],
   ];
+  const sold = reportFor(portfolio, year);
+  const dividends = portfolio.advanceTax?.year === year ? (portfolio.advanceTax.dividends ?? 0) : 0;
   const total = banks.reduce((s, b) => s + b.amount, 0);
   return (
     <div className="space-y-4">
@@ -169,6 +175,11 @@ export function ReturnHelper({ portfolio, today }: Props) {
         <p className="mt-3 text-sm text-muted-foreground">Ticks here are not saved. File only at incometax.gov.in, and do not share your password with anyone who offers a bigger refund.</p>
       </Card>
       {banks.length > 0 && <Card><CardTitle>Interest from what you listed</CardTitle><CardDescription>Our own working for tax year {taxYearName(year)}. The bank&apos;s certificate is the one to use.</CardDescription><dl className="num mt-3 divide-y">{banks.map((b, i) => <div key={i} className="flex justify-between gap-4 py-2"><dt>{b.label}</dt><dd className="font-medium">{formatInr(b.amount)}</dd></div>)}<div className="flex justify-between gap-4 py-2.5 font-semibold"><dt>Total</dt><dd>{formatInr(total)}</dd></div></dl></Card>}
+      <Card>
+        <CardTitle>Sales and dividends you noted</CardTitle><CardDescription>Compare these with the broker&apos;s, fund and exchange reports. Those are the ones to use.</CardDescription>
+        {sold.rows.length + dividends === 0 ? <p className="mt-3">None for this year.</p> : <dl className="num mt-3 divide-y">{sold.rows.length > 0 && <div className="flex justify-between gap-4 py-2"><dt>Sales</dt><dd className="text-right font-medium"><GainWords r={sold} /></dd></div>}{sold.crypto.tds > 0 && <div className="flex justify-between gap-4 py-2"><dt>TDS cut on crypto, to claim back</dt><dd className="font-medium">{formatInr(sold.crypto.tds)}</dd></div>}{dividends > 0 && <div className="flex justify-between gap-4 py-2"><dt>Dividends</dt><dd className="font-medium">{formatInr(dividends)}</dd></div>}</dl>}
+        <p className="mt-3"><a href="#sold" className="font-semibold underline underline-offset-4">Open What I Sold and the CA Pack</a></p>
+      </Card>
     </div>
   );
 }

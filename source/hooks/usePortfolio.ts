@@ -115,7 +115,7 @@ export function usePortfolio() {
     setUndo({ message, previous: portfolio });
     // The sample's loans and goals leave with its holdings.
     const clean = isSample(portfolio) && !holdings.some((h) => h.id.startsWith("s-"));
-    const { monthlyExpenses: _spend, where: _where, ...rest } = portfolio;
+    const { monthlyExpenses: _spend, where: _where, sales: _sales, target: _target, ...rest } = portfolio;
     const own = <T extends { id: string }>(xs: readonly T[] | undefined) => (xs ?? []).filter((x) => !x.id.startsWith("s-"));
     commit(clean ? { ...rest, holdings, loans: own(portfolio.loans), goals: own(portfolio.goals) } : { ...portfolio, holdings });
   };

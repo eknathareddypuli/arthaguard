@@ -4,6 +4,8 @@ import { PolicyChecker } from "@/components/dashboard/PolicyChecker";
 import { ScamCheck } from "@/components/dashboard/ScamCheck";
 import { Mark } from "@/components/dashboard/icons";
 import { Field, Input, Select } from "@/components/ui/field";
+import { BreakTool, HealthTool, LadderTool, LostTool, RegimeTool } from "./more";
+import { Big, num, Row, Rows, span, Split, useBoxes } from "./parts";
 import { cardFixed, cardMinimum, cardYearlyPct, emiOrCash, GOLD, goldBill, rentOrBuy } from "@/lib/everyday";
 import { fdAfterTax } from "@/lib/fd";
 import { exampleInr, formatPct } from "@/lib/format";
@@ -48,10 +50,33 @@ export const PAGES = [
     description: "Compare renting and buying with your own numbers, and see how much home prices must rise for buying to come out ahead.",
     h1: "Rent or buy?", lead: "Nobody knows what home prices will do. So this shows how much they would have to rise.",
   },
+  {
+    slug: "old-or-new-regime", nav: "Old or new regime", title: "Old or new tax regime calculator for 2026-27",
+    description: "Compare income tax under the old and new regimes for 2026-27, and see the deductions at which the two are level. Free, no login.",
+    h1: "Old regime or new?", lead: "Your tax both ways, and how much in deductions the old one needs to catch up.",
+  },
+  {
+    slug: "fd-ladder", nav: "FD ladder", title: "FD ladder calculator: money that comes free every year",
+    description: "Split one sum into several fixed deposits that mature one after another, and see dates, rates and what you keep after tax.",
+    h1: "Build an FD ladder", lead: "One big deposit locks everything. Several, ending one after another, keep some of it within reach.",
+  },
+  {
+    slug: "break-fd", nav: "Break an FD", title: "Should I break my FD? Premature withdrawal calculator",
+    description: "Compare the penalty for breaking a fixed deposit with the gain from a higher rate, after tax. Free, no login.",
+    h1: "Break this FD, or leave it?", lead: "A higher rate looks good until the penalty is counted. See both on the same day.",
+  },
+  {
+    slug: "health-policy-check", nav: "Health policy check", title: "Health insurance policy check: ten questions to ask yours",
+    description: "Find the weak spots in your own health policy: room rent limits, co-payment, waiting periods and more. No insurer is recommended.",
+    h1: "Will your health policy really pay?", lead: "Ten questions to put to the policy you already have. No insurer is named, and nothing is sold.",
+  },
+  {
+    slug: "find-lost-money", nav: "Find lost money", title: "Find unclaimed money: old deposits, shares, PF, insurance, funds",
+    description: "Where to search for forgotten bank deposits, mutual funds, shares, insurance and PF in India, with the official sites and what each asks for.",
+    h1: "Is there money you forgot?", lead: "Old deposits, policies and shares wait for years. Searching is free, and so is claiming.",
+  },
 ] as const;
 export type Slug = (typeof PAGES)[number]["slug"];
-
-const num = (s: string) => Number(s.replace(/[₹,\s%]/g, ""));
 
 function FdTool() {
   const [v, setV] = useState({ amount: "500000", rate: "7", years: "3", slab: "30", inflation: "6" });
@@ -88,20 +113,6 @@ function FdTool() {
     </div>
   );
 }
-
-type Fields = Record<string, string>;
-/** Boxes on the left, the answer on the right. */
-function useBoxes<T extends Fields>(initial: T, id: string) {
-  const [v, setV] = useState(initial);
-  const box = (k: keyof T & string, label: string, hint?: string) => <Field id={`${id}-${k}`} label={label} hint={hint}>{(a) => <Input {...a} inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</Field>;
-  const n = (k: keyof T & string) => (v[k].trim() === "" ? 0 : num(v[k]));
-  return { v, set: (k: keyof T & string, x: string) => setV({ ...v, [k]: x }), box, n };
-}
-const Split = ({ left, right }: { left: ReactNode; right: ReactNode }) => <div className="grid gap-6 lg:grid-cols-2"><div className="grid content-start gap-4 sm:grid-cols-2">{left}</div><div aria-live="polite" className="num rounded-xl bg-muted p-5">{right}</div></div>;
-const Row = ({ k, v, strong }: { k: ReactNode; v: ReactNode; strong?: boolean }) => <><dt>{k}</dt><dd className={strong ? "text-right font-semibold" : "text-right font-medium"}>{v}</dd></>;
-const Rows = ({ children }: { children: ReactNode }) => <dl className="mt-5 grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">{children}</dl>;
-const Big = ({ label, children }: { label: string; children: ReactNode }) => <><p className="text-muted-foreground">{label}</p><p className="mt-1 text-4xl font-semibold leading-tight sm:text-5xl">{children}</p></>;
-const span = (m: number) => (m < 24 ? `${m} month${m === 1 ? "" : "s"}` : `${(m / 12).toFixed(1)} years`);
 
 function GoldTool() {
   const f = useBoxes({ grams: "10", rate: "10000", making: "12", stones: "", pieces: "1", billed: "", carat: "22", makingIs: "percent" }, "gb");
@@ -191,6 +202,36 @@ function RentTool() {
 }
 
 const MORE: Record<Slug, readonly [string, ReactNode][]> = {
+  "old-or-new-regime": [
+    ["Which one applies if I do nothing?", "The new regime. To use the old one, you choose it, usually when you file. Salaried people can choose again each year. With business income, changing back is limited."],
+    ["Why can ₹12.75 lakh of salary be tax-free?", "In the new regime, a rebate removes the tax on taxable income up to ₹12 lakh, and salaried people first take off a ₹75,000 standard deduction. Just above that line, the tax cannot be more than the income over it."],
+    ["What do I give up in the new regime?", "Most deductions: PF, PPF and ELSS, health premiums, rent allowance, and interest on a home you live in. Your employer's own NPS payment still counts in both, up to a limit."],
+    ["Do gains on shares change the answer?", "They are taxed at the same special rates in both, so they are left out here. A large gain can still change the surcharge, so ask a CA if your income is above ₹50 lakh."],
+  ],
+  "fd-ladder": [
+    ["What is the point of a ladder?", "Something matures regularly. You can use it if you need it, or put it back at that day's rate. You do not have to guess where rates go."],
+    ["When is one deposit simpler?", "When you know the exact day you need the money, or when long deposits pay clearly more and you will not need any of it before then."],
+    ["Should they be at different banks?", "Insurance covers ₹5 lakh per person at each bank, interest included. Above that, spreading them keeps more of it insured."],
+    ["Will each one be renewed by itself?", "Many banks renew a deposit unless you say no. Choose the instruction when you open it, and note the dates."],
+  ],
+  "break-fd": [
+    ["Why do I not get my own rate until today?", "For an early exit, banks usually pay the rate for the time the deposit really ran, less a penalty. That rate is often below the one you were promised for the full term."],
+    ["Is there another way to get cash?", "Most banks lend against a deposit, at a rate a little above what it earns, and the deposit keeps running. For a short need, compare that cost with the penalty."],
+    ["Can every deposit be broken?", "No. A five-year tax-saver deposit is locked, and some deposits are sold as non-callable. Check the receipt."],
+    ["What about the tax already cut?", "TDS on interest you no longer earn is settled when you file the return. This page taxes the final interest at your slab."],
+  ],
+  "health-policy-check": [
+    ["Can I trust the brochure?", "It is not the contract. The policy wording and the schedule are. The insurer must also give a short information sheet that lists the main limits."],
+    ["Can an insurer refuse an old claim for something I did not mention?", "After 60 months of unbroken cover, a claim cannot be contested for non-disclosure, except for proven fraud. Before that, it can."],
+    ["I just bought it. Can I return it?", "Yes. You have 30 days from receiving a policy to read it and return it, less some costs."],
+    ["How fast must cashless be approved?", "The rule is within one hour of the request, and three hours for the final bill. If it is slower, note the times and complain to the insurer, then on Bima Bharosa."],
+  ],
+  "find-lost-money": [
+    ["Does unclaimed money expire?", "No. Banks pass it to an RBI fund after 10 years and companies pass shares to a government fund after 7, but the owner or heirs can still claim it."],
+    ["Should I hire an agent?", "It is not needed. The offices do not charge, and the investor fund says it does not support agents. For a large or disputed inheritance, a lawyer can help."],
+    ["Does this page search for me?", "No, and it does not ask your name. It only links to the official sites. They will ask for details such as a PAN, so check the address first."],
+    ["How do I avoid losing track again?", "Keep one list that a family member can find, with nominees filled in. The Family File in ArthaGuard prints one."],
+  ],
   "fd-after-tax": [
     ["How is FD interest taxed in India?", "All of it is added to your income and taxed at your slab, every year, even if the bank pays you only at the end. There is no separate lower rate for holding a deposit longer."],
     ["Is TDS the final tax?", "No. The bank may deduct 10% once your interest crosses a yearly limit. That is only an advance. In the 30% slab you owe the rest when you file, and in a lower slab you may get some back."],
@@ -246,10 +287,10 @@ export function ToolPage({ slug, today }: { slug: Slug; today: string }) {
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <section aria-label={page.nav} className="rounded-2xl border bg-card p-5 shadow-lift sm:p-7">
-          {slug === "fd-after-tax" ? <FdTool /> : slug === "lic-policy-return" ? <PolicyChecker settings={DEFAULT_SETTINGS} today={today} /> : slug === "gold-bill-check" ? <GoldTool /> : slug === "no-cost-emi" ? <EmiTool /> : slug === "credit-card-cost" ? <CardTool /> : slug === "rent-or-buy" ? <RentTool /> : <ScamCheck />}
+          {slug === "fd-after-tax" ? <FdTool /> : slug === "lic-policy-return" ? <PolicyChecker settings={DEFAULT_SETTINGS} today={today} /> : slug === "gold-bill-check" ? <GoldTool /> : slug === "no-cost-emi" ? <EmiTool /> : slug === "credit-card-cost" ? <CardTool /> : slug === "rent-or-buy" ? <RentTool /> : slug === "old-or-new-regime" ? <RegimeTool /> : slug === "fd-ladder" ? <LadderTool today={today} /> : slug === "break-fd" ? <BreakTool today={today} /> : slug === "health-policy-check" ? <HealthTool /> : slug === "find-lost-money" ? <LostTool /> : <ScamCheck />}
         </section>
         <div className="mt-10 grid gap-x-12 gap-y-8 md:grid-cols-2">{MORE[slug].map(([q, a]) => <section key={q}><h2 className="text-xl font-semibold">{q}</h2><p className="mt-1.5 text-muted-foreground">{a}</p></section>)}</div>
-        <p className="mt-8 text-sm text-muted-foreground">{slug === "gold-bill-check" ? `GST and hallmarking charges checked in December 2026.` : `Tax rules for ${TAX_RULES.taxYear}.`} Nothing you type here is saved or sent.</p>
+        <p className="mt-8 text-sm text-muted-foreground">{slug === "gold-bill-check" ? `GST and hallmarking charges checked in December 2026.` : slug === "health-policy-check" ? "Rules checked in December 2026." : slug === "find-lost-money" ? "Addresses checked in December 2026." : `Tax rules for ${TAX_RULES.taxYear}.`} Nothing you type here is saved or sent.</p>
         <nav aria-label="More tools" className="mt-10 border-t pt-6"><h2 className="font-semibold">More free tools</h2><ul className="mt-2 flex flex-wrap gap-x-8 gap-y-2">{PAGES.filter((p) => p.slug !== slug).map((p) => <li key={p.slug}><a href={`../${p.slug}/`} className="underline decoration-slate-400 underline-offset-4">{p.nav}</a></li>)}<li><a href="../" className="underline decoration-slate-400 underline-offset-4">Check a whole portfolio</a></li></ul></nav>
       </main>
       <footer className="border-t bg-card px-4 py-3 text-center text-xs leading-snug text-muted-foreground">{DISCLAIMER} <a href="../#privacy" className="font-semibold text-foreground underline underline-offset-2">Privacy</a></footer>

@@ -20,7 +20,7 @@ Upload everything in `site/` to the root of the GitHub Pages repo.
 
 ## Separate pages
 
-`/fd-after-tax/`, `/lic-policy-return/`, `/scam-check/`, `/gold-bill-check/`, `/no-cost-emi/`, `/credit-card-cost/` and `/rent-or-buy/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
+`/fd-after-tax/`, `/lic-policy-return/`, `/scam-check/`, `/gold-bill-check/`, `/no-cost-emi/`, `/credit-card-cost/`, `/rent-or-buy/`, `/old-or-new-regime/`, `/fd-ladder/`, `/break-fd/`, `/health-policy-check/` and `/find-lost-money/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
 
 ## Daily price file
 
@@ -127,7 +127,7 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 - **Commission Check** pairs a regular and a direct plan only when every other word of the name is the same. It works for growth plans, from 2013.
 - **Against the Index** uses four index funds as yardsticks, set in `YARDSTICKS`. Their own small cost makes the index look slightly worse than it was.
 - **Rolling Returns** and the falls chart take one reading a week. **Bad Days** counts falls of 5% or more, in calendar days.
-- **Advance tax** covers one resident's income outside salary, with cess, at one slab. No surcharge, rebate or loss set-off. Dates and the ₹10,000 limit are in `lib/advanceTax.ts`.
+- **Advance tax** covers one resident's income outside salary, with cess, at one slab. No surcharge or rebate. Once a sale is noted in What I Sold, the three typed gains are ignored, and each due date counts only sales made by then. Dates and the ₹10,000 limit are in `lib/advanceTax.ts`.
 - **Spread score** is three equal parts of our own: kinds, names, and the largest name. It is not an industry standard.
 - **Cover Check** and **Retirement Check** are arithmetic on the visitor's own figures. The site never suggests a growth rate.
 - **Gold bill**: 3% GST on the whole bill and ₹75 a piece for hallmarking, checked in December 2026. Both are in `lib/everyday.ts`.
@@ -136,12 +136,17 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 - **Daily ideas** repeat after about two months. They are written by hand and need a yearly read-through.
 - **Family**: tax slab, the ₹1.25L exemption, policy limits and the ₹5L deposit insurance limit are applied per person.
 - **Loans** are rolled forward monthly from the balance entered. Goals add inflation and assume no growth.
-- **Monthly records**: "money put in" is the change in amounts invested, so a holding that was sold or removed shows as money taken out.
+- **Monthly records**: "money put in" is the change in amounts invested. A sale noted in What I Sold counts its profit as growth. A holding that was only removed shows as money taken out.
 - **Insurance return** is the yearly rate at which all premiums grow to the maturity amount. Life cover is not valued. For money-back plans, adding payouts to the end slightly understates the return.
 - **Policy tax check** covers the premium-to-cover test and the yearly premium limits. It treats every policy over a combined limit as taxable, though the law lets you choose which ones stay within it.
 - **Swap check** counts tax due today as a cost, although some of it would be due later anyway.
 - **PPF** is compounded yearly from the balance entered. The official method uses monthly lowest balances.
 - **USDT buy prices** are converted at today's USDT rate.
-- **Not modelled**: surcharge, set-off of capital losses, pre-2018 equity grandfathering, the savings-interest deduction.
+- **What I Sold** (`lib/sales.ts`): oldest units first. A long-term loss meets long-term gains only, a short-term loss goes to the highest rate first, and crypto losses never count. The tax site may set losses off in another order.
+- **Old or New Regime** (`lib/regime.ts`): slabs, rebates, limits and surcharge for 2026-27. Update it after each Budget, with `lib/taxRules.ts`.
+- **My Target Mix** splits hybrid funds, NPS and ULIPs by a typical mix. 5 points of drift turns amber.
+- **Retiring in a Bad Year** uses the Nifty 50 with dividends for 2000 to 2025, typed into `SHARE_YEARS` in `lib/retire.ts`. Add one figure each January and raise `LAST_YEAR`.
+- **Health Policy Check** and **Find Lost Money** hold rules and addresses checked in December 2026, in `lib/health.ts` and `components/pages/more.tsx`. Read them through once a year.
+- **Not modelled**: surcharge (except in Old or New Regime), pre-2018 equity grandfathering, the savings-interest deduction.
 
 Tax rules reviewed 27 December 2026 for tax year 2026-27.

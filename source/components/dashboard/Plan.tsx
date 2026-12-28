@@ -1,5 +1,5 @@
 "use client";
-import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarPlus, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { Fragment, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,16 +9,20 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { advanceTax, ADVANCE_TAX_FROM_INR, DEFERRAL_PCT_A_MONTH, taxEvents, taxYearOf, type TaxInputs } from "@/lib/advanceTax";
 import { download } from "@/lib/backup";
 import { exampleInr, formatDate, formatInr, formatPct } from "@/lib/format";
-import { coverFacts, depositAgainstLoan, EMERGENCY_MONTHS, emergencyMonths, goalFacts, loanBalance, loanFacts, prepay, retirement, toIcs } from "@/lib/money";
+import { coverFacts, depositAgainstLoan, EMERGENCY_MONTHS, emergencyMonths, goalFacts, linkedGoals, loanBalance, pctTaken, loanFacts, prepay, retirement, toIcs } from "@/lib/money";
 import { NEAR_MATURITY_DAYS } from "@/lib/taxRules";
-import { LOAN_KINDS, OWNERS, type Goal, type Holding, type Loan, type Portfolio, type PortfolioAnalysis, type Settings } from "@/lib/types";
+import { LOAN_KINDS, OWNERS, type BankHolding, type Goal, type Holding, type Loan, type Portfolio, type PortfolioAnalysis, type Settings } from "@/lib/types";
 import { goalSchema, loanSchema } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { LifeEvents } from "./LifeEvents";
 import { FamilyFile } from "./FamilyFile";
+import { BadYear, Buckets, LifeLine } from "./Later";
+import { TargetMix } from "./Mix";
+import { GainWords, owedBy, reportFor } from "./Sold";
+import { BreakTool, LadderTool } from "../pages/more";
+import { amount, num, show, useFigures } from "./figures";
 import { PriceTag, showActiveTab } from "./shared";
 
-const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/[₹,\s%]/g, "")));
 
 interface Item { key: string; label: string; type?: string; hint?: string; options?: readonly { value: string; label: string }[]; wide?: boolean }
 /** One small form for loans and goals. `check` returns the errors by field, or null when it saved. */
@@ -180,16 +184,39 @@ export function EmergencyMonths({ analysis, monthly, onSave }: { analysis: Portf
   );
 }
 
-export function Goals({ goals, settings, today, onChange }: { goals: readonly Goal[]; settings: Settings; today: string; onChange(g: Goal[], message?: string): void }) {
+/** Ties what is already owned to a goal. One holding can serve several goals, up to 100% in all. */
+function LinkForm({ goal, goals, analysis, onSave, onClose }: { goal: Goal; goals: readonly Goal[]; analysis: PortfolioAnalysis; onSave(links: NonNullable<Goal["links"]>): void; onClose(): void }) {
+  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries((goal.links ?? []).map((l) => [l.id, String(l.pct)])));
+  const free = (id: string) => Math.max(0, 100 - pctTaken(goals, id, goal.id));
+  const pct = (id: string) => (v[id]?.trim() ? num(v[id]) : 0);
+  const bad = (id: string) => !(pct(id) >= 0 && pct(id) <= free(id) + 1e-9);
+  const list = analysis.holdings.filter((h) => h.value > 0);
+  const ok = !list.some((h) => bad(h.id));
+  const total = list.reduce((s, h) => s + (bad(h.id) ? 0 : (h.value * pct(h.id)) / 100), 0);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`What is set aside for ${goal.name}?`} description="Type how much of each holding is for this goal. Leave the rest empty. It then follows the value by itself.">
+      <form noValidate onSubmit={(e) => { e.preventDefault(); if (ok) { onSave(list.filter((h) => pct(h.id) > 0).map((h) => ({ id: h.id, pct: pct(h.id) }))); onClose(); } }}>
+        <ul className="divide-y">{list.map((h) => <li key={h.id} className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-start gap-4 py-3"><label htmlFor={`lk-${h.id}`} className="min-w-0"><span className="block break-words font-medium">{h.label}</span><span className="num block text-sm text-muted-foreground">{h.subType}, {formatInr(h.value)}{free(h.id) < 100 ? `. ${formatPct(free(h.id), 0)} is free, other goals use the rest` : ""}</span>{bad(h.id) && <span className="block text-sm text-rose-700">Enter 0 to {free(h.id)}</span>}</label><span className="flex items-center gap-1.5"><Input id={`lk-${h.id}`} inputMode="decimal" autoComplete="off" aria-invalid={bad(h.id)} value={v[h.id] ?? ""} onChange={(e) => setV({ ...v, [h.id]: e.target.value })} className="text-right" />%</span></li>)}</ul>
+        <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap items-center justify-between gap-3 border-t bg-card px-6 py-4"><p aria-live="polite" className="num"><span className="font-semibold">{formatInr(total)}</span> linked</p><span className="flex gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!ok}>Save</Button></span></div>
+      </form>
+    </Dialog>
+  );
+}
+
+export function Goals({ goals, analysis, settings, today, onChange }: { goals: readonly Goal[]; analysis: PortfolioAnalysis; settings: Settings; today: string; onChange(g: Goal[], message?: string): void }) {
   const [edit, setEdit] = useState<Goal | "new" | null>(null);
   const cur = edit === "new" ? null : edit;
+  const [linking, setLinking] = useState<Goal | null>(null);
+  const full = linkedGoals(goals, analysis);
   return (
     <Card>
       <CardTitle>Goal check</CardTitle>
       <CardDescription>What prices add by then, at {formatPct(settings.inflationPct)} inflation. School, college and medical costs have often risen faster.</CardDescription>
       <ul className="mt-3 divide-y">
         {goals.map((g) => {
-          const f = goalFacts(g, settings.inflationPct, today);
+          const all = full.find((x) => x.id === g.id)!.saved;
+          const f = goalFacts({ ...g, saved: all }, settings.inflationPct, today);
+          const names = (g.links ?? []).flatMap((l) => { const h = analysis.holdings.find((x) => x.id === l.id); return h ? [`${formatPct(l.pct, 0)} of ${h.label}`] : []; });
           const past = g.date <= today;
           return (
             <li key={g.id} className="py-4">
@@ -199,23 +226,26 @@ export function Goals({ goals, settings, today, onChange }: { goals: readonly Go
                 <dt>Costs today</dt><dd className="text-right font-medium">{formatInr(g.costToday)}</dd>
                 <dt>Inflation adds</dt><dd className="text-right font-medium">{formatInr(f.addedByInflation)}</dd>
                 <dt>Would cost then</dt><dd className="text-right font-semibold">{formatInr(f.futureCost)}</dd>
-                <dt>Set aside so far</dt><dd className="text-right font-medium">{formatInr(g.saved)} ({formatPct(f.readyPct, 0)})</dd>
+                <dt>Set aside so far</dt><dd className="text-right font-medium">{formatInr(all)} ({formatPct(f.readyPct, 0)})</dd>
                 {f.gap > 0 && <><dt>Still to find</dt><dd className="text-right font-semibold">{formatInr(f.gap)}</dd></>}
                 {f.perMonth !== null && f.gap > 0 && <><dt>Spread over the months left</dt><dd className="text-right font-medium">{formatInr(f.perMonth)} a month</dd></>}
               </dl>
+              {names.length > 0 && <p className="mt-2 text-sm text-muted-foreground">Counts {names.join(", ")}{g.saved > 0 ? `, and ${formatInr(g.saved)} you typed` : ""}, before tax.</p>}
+              {analysis.holdings.length > 0 && <Button variant="outline" size="sm" className="mt-3" onClick={() => setLinking(g)}><Link2 />{names.length ? "Change linked holdings" : "Link holdings"}</Button>}
             </li>
           );
         })}
       </ul>
       {goals.length > 0 && <p className="mb-3 text-sm text-muted-foreground">No growth is assumed on what you set aside, because nobody knows it.</p>}
       <Button variant="outline" className="mt-1" onClick={() => setEdit("new")}><Plus />Add a goal</Button>
+      {linking && <LinkForm goal={linking} goals={goals} analysis={analysis} onClose={() => setLinking(null)} onSave={(links) => onChange(goals.map((x) => (x.id === linking.id ? { ...x, links } : x)))} />}
       {edit && (
         <ItemForm
           title={cur ? "Edit goal" : "Add a goal"} onClose={() => setEdit(null)}
           initial={{ name: cur?.name ?? "", date: cur?.date ?? "", costToday: cur ? String(cur.costToday) : "", saved: cur ? String(cur.saved) : "" }}
-          items={[{ key: "name", label: "Goal", hint: "Such as College fees" }, { key: "date", label: "When you need it", type: "date" }, { key: "costToday", label: "What it costs today (₹)" }, { key: "saved", label: "Set aside for it (₹)", hint: "Enter 0 if nothing yet" }]}
+          items={[{ key: "name", label: "Goal", hint: "Such as College fees" }, { key: "date", label: "When you need it", type: "date" }, { key: "costToday", label: "What it costs today (₹)" }, { key: "saved", label: "Set aside for it (₹)", hint: "Leave out holdings you link to this goal. Enter 0 if nothing else" }]}
           check={(v) => {
-            const p = goalSchema.safeParse({ id: cur?.id ?? crypto.randomUUID(), name: v.name, date: v.date, costToday: num(v.costToday), saved: num(v.saved) });
+            const p = goalSchema.safeParse({ id: cur?.id ?? crypto.randomUUID(), name: v.name, date: v.date, costToday: num(v.costToday), saved: num(v.saved), ...(cur?.links ? { links: cur.links } : {}) });
             if (!p.success) return issues(p.error.issues);
             if (p.data.date <= today) return { date: "Choose a date in the future" };
             onChange(cur ? goals.map((x) => (x.id === cur.id ? p.data : x)) : [...goals, p.data]);
@@ -229,22 +259,6 @@ export function Goals({ goals, settings, today, onChange }: { goals: readonly Go
 }
 
 
-const amount = (s: string) => (s.trim() === "" ? 0 : num(s));
-/** A box of figures that saves when the visitor leaves a field, once every figure makes sense. */
-function useFigures<K extends string>(initial: Record<K, string>, rules: Partial<Record<K, readonly [number, number]>>, save: (v: Record<K, number>) => void) {
-  const [v, setV] = useState(initial);
-  const bad = (k: K) => { const [lo, hi] = rules[k] ?? [0, 1e12]; const n = amount(v[k]); return !(n >= lo && n <= hi); };
-  const keys = Object.keys(initial) as K[];
-  const nums = Object.fromEntries(keys.map((k) => [k, amount(v[k])])) as Record<K, number>;
-  const ok = keys.every((k) => !bad(k));
-  const box = (k: K, label: string, hint?: string) => (
-    <Field id={`g-${k}`} label={label} hint={hint} error={bad(k) ? `Enter a number from ${(rules[k] ?? [0])[0]} to ${((rules[k] ?? [0, 1e12])[1] as number).toLocaleString("en-IN")}` : undefined}>
-      {(a) => <Input {...a} inputMode="decimal" autoComplete="off" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} onBlur={() => { if (ok) save(nums); }} />}
-    </Field>
-  );
-  return { v, nums, ok, box, set: (k: K, value: string) => setV({ ...v, [k]: value }) };
-}
-const show = (n: number | undefined) => (n === undefined || n === 0 ? "" : String(n));
 
 export function Prepay({ loans, today }: { loans: readonly Loan[]; today: string }) {
   const open = loans.filter((l) => loanFacts(l, today).monthsLeft);
@@ -361,8 +375,12 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
   // Figures typed for an earlier tax year are not carried over.
   const t = portfolio.advanceTax?.year === year ? portfolio.advanceTax : null;
   const [senior, setSenior] = useState(t?.senior ?? portfolio.advanceTax?.senior ?? false);
-  const f = useFigures({ other: yes(t?.other ?? 0), short: yes(t?.short ?? 0), long: yes(t?.long ?? 0), crypto: yes(t?.crypto ?? 0), tds: yes(t?.tds ?? 0), paid: yes(t?.paid ?? 0) }, {}, (n) => onSave({ ...n, year, senior }));
-  const r = advanceTax(portfolio.holdings, portfolio.settings, { ...(f.ok ? f.nums : { other: 0, short: 0, long: 0, crypto: 0, tds: 0, paid: 0 }), year, senior }, today);
+  const sold = reportFor(portfolio, year);
+  const noted = sold.rows.length > 0;
+  const typed = (t?.short ?? 0) + (t?.long ?? 0) + (t?.crypto ?? 0);
+  const f = useFigures({ other: yes(t?.other ?? 0), dividends: yes(t?.dividends ?? 0), short: yes(t?.short ?? 0), long: yes(t?.long ?? 0), crypto: yes(t?.crypto ?? 0), tds: yes(t?.tds ?? 0), paid: yes(t?.paid ?? 0) }, {}, (n) => onSave({ ...n, year, senior }));
+  const r = advanceTax(portfolio.holdings, portfolio.settings, { ...(f.ok ? f.nums : { other: 0, dividends: 0, short: 0, long: 0, crypto: 0, tds: 0, paid: 0 }), year, senior }, today, sold, owedBy(portfolio, year));
+  const cut = f.nums.tds + (noted ? sold.crypto.tds : 0);
   const next = r.rows.find((x) => !x.past);
   const missed = r.rows.filter((x) => x.past).pop();
   const behind = missed ? missed.left : 0;
@@ -375,12 +393,13 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
       <div className="mt-5 grid gap-x-10 gap-y-6 lg:grid-cols-2">
         <div>
           <p className="num rounded-xl bg-muted p-4"><span className="font-semibold">{formatInr(r.interestTotal)}</span> interest this year, worked out from {r.interest.length ? `${r.interest.length} deposit${r.interest.length === 1 ? "" : "s"} you listed` : "your deposits. You have none listed"}.</p>
+          {noted ? <p className="num mt-3 rounded-xl bg-muted p-4">Your sales come from <a href="#sold" className="font-semibold underline underline-offset-4">What I Sold</a>: <GainWords r={sold} /> Losses are set off.{typed > 0 && <span className="mt-1 block text-sm text-amber-800">The {formatInr(typed)} of gains you typed here earlier is no longer counted. Note those sales there too.</span>}</p> : <p className="mt-3 text-sm">Sold something? Note it in <a href="#sold" className="font-semibold underline underline-offset-4">What I Sold</a> and the gains fill themselves, or type the totals here.</p>}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {f.box("other", "Other income (₹)", "Rent, dividends, freelance profit")}
-            {f.box("short", "Gains on shares and equity funds sold within a year (₹)")}
+            {f.box("dividends", "Dividends (₹)", "Taxed at your slab")}{f.box("other", "Other income (₹)", "Rent, freelance profit")}
+            {!noted && <>{f.box("short", "Gains on shares and equity funds sold within a year (₹)")}
             {f.box("long", "Gains on those held longer (₹)", "The first ₹1.25 lakh is tax-free")}
-            {f.box("crypto", "Crypto gains (₹)", "Gains only. Losses cannot be set off")}
-            {f.box("tds", "TDS already cut on these (₹)", "See Form 168 (once 26AS) on the tax site")}
+            {f.box("crypto", "Crypto gains (₹)", "Gains only. Losses cannot be set off")}</>}
+            {f.box("tds", "TDS already cut on these (₹)", noted && sold.crypto.tds > 0 ? `Leave out crypto. ${formatInr(sold.crypto.tds)} is already counted from your sales` : "See Form 168 (once 26AS) on the tax site")}
             {f.box("paid", "Advance tax already paid (₹)")}
           </div>
           <Checkbox className="mt-4" label="I am 60 or older, with no business or professional income" checked={senior} onChange={(e) => { setSenior(e.target.checked); if (f.ok) onSave({ ...f.nums, year, senior: e.target.checked }); }} />
@@ -388,12 +407,12 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
         <div aria-live="polite">
           <dl className="num grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
             {r.parts.filter((p) => p.tax > 0).map((p) => <Fragment key={p.label}><dt>{p.label}</dt><dd className="text-right">{formatInr(p.tax)}</dd></Fragment>)}
-            {f.nums.tds > 0 && <><dt>TDS already cut</dt><dd className="text-right">-{formatInr(Math.min(f.nums.tds, r.tax))}</dd></>}
+            {cut > 0 && <><dt>TDS already cut</dt><dd className="text-right">-{formatInr(Math.min(cut, r.tax))}</dd></>}
             <dt className="border-t pt-2 font-semibold">Tax for the year, with cess</dt><dd className="border-t pt-2 text-right font-semibold">{formatInr(r.afterTds)}</dd>
           </dl>
           {!r.due ? <p className="mt-4 rounded-xl bg-emerald-100 p-4 text-emerald-900">{senior ? "No advance tax is due from residents aged 60 or above without business income. Any tax is paid with the return." : `Under ${exampleInr(ADVANCE_TAX_FROM_INR)}, so no advance tax is due on this. Any tax is paid with the return.`}</p> : (
             <>
-              {behind > 0 && <p className="num mt-4 rounded-xl bg-amber-100 p-4 text-amber-950">{formatInr(behind)} was due by {formatDate(missed!.date)}. Interest of {DEFERRAL_PCT_A_MONTH}% a month can apply to late amounts. Tax on a gain made after a due date can go with the next one.</p>}
+              {behind > 0 && <p className="num mt-4 rounded-xl bg-amber-100 p-4 text-amber-950">{formatInr(behind)} was due by {formatDate(missed!.date)}. Interest of {DEFERRAL_PCT_A_MONTH}% a month can apply to late amounts. {noted ? "Sales after that date are not in this amount." : "Tax on a gain made after a due date can go with the next one."}</p>}
               {next && <p className="mt-4"><span className="text-muted-foreground">To pay by {formatDate(next.date)}</span><span className="num mt-1 block text-4xl font-semibold leading-none">{formatInr(next.left)}</span></p>}
               <table className="num mt-5 w-full text-left text-sm">
                 <thead><tr className="border-b text-muted-foreground"><th scope="col" className="py-2 font-medium">Due by</th><th scope="col" className="py-2 text-right font-medium">Share</th><th scope="col" className="py-2 text-right font-medium">Total by then</th><th scope="col" className="py-2 text-right font-medium">Left to pay</th></tr></thead>
@@ -401,15 +420,16 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
               </table>
             </>
           )}
-          <p className="mt-4 text-sm text-muted-foreground">Your deposits only, not your family&apos;s. It assumes your employer already cuts the tax on your salary, and takes your {portfolio.settings.taxSlabPct}% slab. Surcharge, rebates and loss set-off are not included. Check with a tax professional before paying a large amount.</p>
+          <p className="mt-4 text-sm text-muted-foreground">Your deposits only, not your family&apos;s. It assumes your employer already cuts the tax on your salary, and takes your {portfolio.settings.taxSlabPct}% slab. Surcharge and rebates are not included. Check with a tax professional before paying a large amount.</p>
         </div>
       </div>
     </Card>
   );
 }
 
+const breakable = (hs: readonly Holding[], today: string) => hs.filter((h): h is BankHolding => h.bucket === "bank" && h.schemeType === "FD" && h.startDate < today && h.maturityDate !== null && h.maturityDate > today);
 interface PlanProps { portfolio: Portfolio; analysis: PortfolioAnalysis; today: string; initial?: string; onPatch(p: Partial<Portfolio>, message?: string): void }
-const PLAN_TABS = [["ready", "Ready money"], ["loans", "Loans"], ["goals", "Goals"], ["tax", "Advance tax"], ["events", "Life events"], ["family", "Family file"]] as const;
+const PLAN_TABS = [["ready", "Ready money"], ["loans", "Loans"], ["goals", "Goals"], ["retire", "Retirement"], ["mix", "My mix"], ["deposits", "Deposits"], ["tax", "Advance tax"], ["events", "Life events"], ["family", "Family file"]] as const;
 export function Plan({ portfolio, analysis, today, initial = "ready", onPatch }: PlanProps) {
   const pair = "grid items-start gap-6 lg:grid-cols-2";
   return (
@@ -419,7 +439,10 @@ export function Plan({ portfolio, analysis, today, initial = "ready", onPatch }:
       </Tabs.List>
       <Tabs.Content value="ready" className="pt-6"><div className={pair}><EmergencyMonths key={portfolio.monthlyExpenses ?? "none"} analysis={analysis} monthly={portfolio.monthlyExpenses} onSave={(monthlyExpenses) => onPatch({ monthlyExpenses })} /><CoverCheck portfolio={portfolio} today={today} onSave={(cover) => onPatch({ cover })} /></div></Tabs.Content>
       <Tabs.Content value="loans" className="pt-6"><div className={pair}><Loans loans={portfolio.loans ?? []} today={today} onChange={(loans, m) => onPatch({ loans }, m)} /><div className="space-y-6"><Prepay loans={portfolio.loans ?? []} today={today} /><LoanOrDeposit holdings={portfolio.holdings} analysis={analysis} loans={portfolio.loans ?? []} today={today} /></div></div></Tabs.Content>
-      <Tabs.Content value="goals" className="pt-6"><div className={pair}><Goals goals={portfolio.goals ?? []} settings={portfolio.settings} today={today} onChange={(goals, m) => onPatch({ goals }, m)} /><Retirement portfolio={portfolio} analysis={analysis} onSave={(r) => onPatch({ retirement: r })} /></div></Tabs.Content>
+      <Tabs.Content value="goals" className="pt-6"><div className={pair}><Goals goals={portfolio.goals ?? []} analysis={analysis} settings={portfolio.settings} today={today} onChange={(goals, m) => onPatch({ goals }, m)} /><LifeLine portfolio={portfolio} analysis={analysis} today={today} /></div></Tabs.Content>
+      <Tabs.Content value="retire" className="space-y-6 pt-6"><div className={pair}><Retirement portfolio={portfolio} analysis={analysis} onSave={(r) => onPatch({ retirement: r })} /><Buckets key={portfolio.buckets ? "saved" : JSON.stringify(portfolio.retirement ?? null)} portfolio={portfolio} onSave={(buckets) => onPatch({ buckets })} /></div><BadYear key={JSON.stringify(portfolio.retirement ?? null)} portfolio={portfolio} /></Tabs.Content>
+      <Tabs.Content value="mix" className="pt-6"><TargetMix portfolio={portfolio} analysis={analysis} onSave={(target) => onPatch({ target })} /></Tabs.Content>
+      <Tabs.Content value="deposits" className="space-y-6 pt-6"><Card><CardTitle>Break This FD?</CardTitle><CardDescription>The penalty for leaving early against the gain from a better rate.</CardDescription><div className="mt-5"><BreakTool today={today} deposits={breakable(portfolio.holdings, today)} slab={portfolio.settings.taxSlabPct} money={formatInr} /></div></Card><Card><CardTitle>FD Ladder</CardTitle><CardDescription>Several deposits that end one after another, so some money is always near.</CardDescription><div className="mt-5"><LadderTool today={today} slab={portfolio.settings.taxSlabPct} money={formatInr} /></div></Card></Tabs.Content>
       <Tabs.Content value="tax" className="pt-6"><AdvanceTaxPlanner portfolio={portfolio} today={today} onSave={(advance) => onPatch({ advanceTax: advance })} /></Tabs.Content>
       <Tabs.Content value="events" className="pt-6"><LifeEvents portfolio={portfolio} analysis={analysis} today={today} onPatch={onPatch} /></Tabs.Content>
       <Tabs.Content value="family" className="pt-6"><FamilyFile portfolio={portfolio} analysis={analysis} today={today} onSave={(where) => onPatch({ where })} /></Tabs.Content>

@@ -8,7 +8,7 @@ import { daysBetween } from "@/lib/dates";
 import { formatDate, formatInr, formatPct } from "@/lib/format";
 import { LIFE_EVENTS } from "@/lib/lifeEvents";
 import { realReturnPct } from "@/lib/mathEngine";
-import { emergencyMonths, goalFacts, loanBalance, loanFacts, prepay } from "@/lib/money";
+import { emergencyMonths, goalFacts, linkedGoals, loanBalance, loanFacts, prepay } from "@/lib/money";
 import { RATES } from "@/lib/rates";
 import type { BankHolding, Portfolio, PortfolioAnalysis } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -92,7 +92,7 @@ function BonusPlanner({ portfolio, analysis, today }: Props) {
   const n = Number(text.replace(/[₹,\s]/g, ""));
   const ok = n > 0 && n <= 1e11;
   const loans = (portfolio.loans ?? []).filter((l) => loanFacts(l, today).monthsLeft);
-  const goals = (portfolio.goals ?? []).filter((g) => g.date > today);
+  const goals = linkedGoals(portfolio.goals, analysis).filter((g) => g.date > today);
   const [loanId, setLoan] = useState("");
   const [goalId, setGoal] = useState("");
   const loan = loans.find((l) => l.id === loanId) ?? [...loans].sort((a, b) => b.ratePct - a.ratePct)[0];

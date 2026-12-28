@@ -43,7 +43,8 @@ export function PrivacyPage({ deleted }: { deleted: boolean }) {
             <li>Your tax slab, any slab you set for family, inflation and monthly spending</li>
             <li>Your monthly spending figures, ticks on lists, and what you decided about each caution</li>
             <li>The date and total of your last visit, so the site can say what changed since</li>
-            <li>What you type under Plan: life cover, retirement, advance tax and where your papers are</li>
+            <li>What you type under Plan: life cover, retirement, your chosen mix, advance tax and where your papers are</li>
+            <li>The sales you note: name, dates, cost, amount received and TDS</li>
             <li>One record a month of your totals, so you can compare then and now</li>
             <li>Your language, day or night view, and whether amounts are hidden</li>
             <li>The last prices, and a copy of the site so it opens offline</li>
@@ -71,7 +72,7 @@ export function PrivacyPage({ deleted }: { deleted: boolean }) {
         </Part>
 
         <Part title="Files you save">
-          <p>Export, Backup and Save report create files on your device. They contain your figures, so take care where you share them. The calendar file holds names and dates but no amounts. Your calendar app may copy it to its own server.</p><p>Import reads a file in this browser and does not upload it. From a fund statement, only fund names, ISINs, dates, amounts and units are kept, and its password is used once and not saved. From a broker's file, only the share name, number, prices and sector are kept. Your name, PAN, folio, client ID and contact details in either file are not.</p>
+          <p>Export, Backup, Save report, the CA Pack and the tax CSV files are made on your device. They contain your figures, so take care where you share them. The calendar file holds names and dates but no amounts. Your calendar app may copy it to its own server.</p><p>Import reads a file in this browser and does not upload it. From a fund statement, only fund names, ISINs, dates, amounts and units are kept, and its password is used once and not saved. From a broker's file, only the share name, number, prices and sector are kept. Your name, PAN, folio, client ID and contact details in either file are not.</p>
         </Part>
 
         <Part title="Delete my data">

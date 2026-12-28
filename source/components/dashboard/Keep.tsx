@@ -7,8 +7,9 @@ import { Field, Select } from "@/components/ui/field";
 import { download, toBackup } from "@/lib/backup";
 import { formatDate, formatInr } from "@/lib/format";
 import { taxEvents } from "@/lib/advanceTax";
+import { takenGains } from "@/lib/sales";
 import { calendarEvents, changeBetween, toIcs } from "@/lib/money";
-import type { Holding, Portfolio, PortfolioAnalysis, Snapshot } from "@/lib/types";
+import type { Holding, Portfolio, PortfolioAnalysis, Sale, Snapshot } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MoneyLine } from "./Lines";
 import { bucketName } from "./shared";
@@ -33,7 +34,7 @@ export function CalendarButton({ holdings, analysis, today, advance }: { holding
 const monthName = (s: Snapshot) => new Date(`${s.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 const Signed = ({ n }: { n: number }) => <span className={cn("num", n < -0.5 ? "text-rose-700" : n > 0.5 && "text-emerald-700")}>{n < -0.5 ? "-" : n > 0.5 ? "+" : ""}{formatInr(Math.abs(n))}</span>;
 
-export function ThenAndNow({ history, today }: { history: readonly Snapshot[]; today: string }) {
+export function ThenAndNow({ history, sales, today }: { history: readonly Snapshot[]; sales?: readonly Sale[]; today: string }) {
   const now = history[history.length - 1];
   const past = history.filter((x) => x.month !== now?.month);
   const [pick, setPick] = useState("");
@@ -42,7 +43,7 @@ export function ThenAndNow({ history, today }: { history: readonly Snapshot[]; t
   if (!then) return (
     <Card><CardTitle>Then and now</CardTitle><p className="mt-2 text-muted-foreground">{monthName(now)} is recorded. Come back next month to see what changed, and whether it came from money you added or from prices.</p></Card>
   );
-  const c = changeBetween(then, now);
+  const c = changeBetween(then, now, takenGains(sales, then.on, now.on));
   const nowText = now.month === today.slice(0, 7) ? "now" : monthName(now);
   return (
     <Card>

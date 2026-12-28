@@ -39,6 +39,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { ShareMix } from "./ShareMix";
 import { StressTest, Timeline } from "./Stories";
 import { SummaryBar, WhatIf } from "./SummaryBar";
+import { SaleForm, Sold } from "./Sold";
 import { Afford, BudgetDay, ReturnHelper, Tools } from "./Tools";
 import { Home } from "../home/Home";
 
@@ -55,7 +56,7 @@ function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: 
 const hashNow = () => window.location.hash.split("/")[0];
 const VIEWS = [["portfolio", "My portfolio", WalletCards], ["month", "This month", CalendarCheck], ["plan", "Plan", ChartNoAxesGantt], ["explore", "Explore", Compass], ["tools", "Tools", Wrench]] as const;
 /** Pages that are opened from another one. The second part is the menu entry they belong to. */
-const INNER = { flags: ["Red flags", "portfolio"], compare: ["Compare", "tools"], fit: ["Find what fits", "tools"], afford: ["Can I afford this?", "tools"], budget: ["Budget Day", "tools"], return: ["Return Filing Helper", "tools"], year: ["Year in Money", "month"] } as const;
+const INNER = { sold: ["What I sold", "tools"], flags: ["Red flags", "portfolio"], compare: ["Compare", "tools"], fit: ["Find what fits", "tools"], afford: ["Can I afford this?", "tools"], budget: ["Budget Day", "tools"], return: ["Return Filing Helper", "tools"], year: ["Year in Money", "month"] } as const;
 type Inner = keyof typeof INNER;
 type View = (typeof VIEWS)[number][0] | "welcome" | "privacy" | Inner;
 const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : hashNow().slice(1) in INNER ? (hashNow().slice(1) as Inner) : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
@@ -70,6 +71,7 @@ export function Dashboard() {
   const [guided, setGuided] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  const [selling, setSelling] = useState<string | null>(null);
   const [trial, setTrial] = useState<Settings | null>(null);
   const [report, setReport] = useState(false);
   const [who, setWho] = useState<Owner | null>(null);
@@ -166,6 +168,7 @@ export function Dashboard() {
             : view === "month" ? <Month portfolio={portfolio} analysis={full} prices={p.prices} today={today} sample={sample} onPatch={p.patch} onBackup={backup} onEdit={(h) => setForm({ bucket: h.bucket, holding: h })} onSeen={p.noteSeen} />
             : view === "year" ? <Year portfolio={portfolio} today={today} />
             : view === "tools" ? <Tools />
+            : view === "sold" ? <Sold portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} />
             : view === "afford" ? <Afford portfolio={portfolio} analysis={full} today={today} />
             : view === "budget" ? <BudgetDay portfolio={portfolio} analysis={full} today={today} />
             : view === "return" ? <ReturnHelper portfolio={portfolio} analysis={full} today={today} />
@@ -202,7 +205,7 @@ export function Dashboard() {
                         <ShareMix holdings={holdings} analysis={shown} today={today} onPrices={(list) => p.patch({ holdings: portfolio.holdings.map((h) => list.find((x) => x.id === h.id) ?? h) }, `${list.length} share price${list.length === 1 ? "" : "s"} updated.`)} />
                         <div className="grid items-start gap-6 lg:grid-cols-2"><StressTest holdings={holdings} analysis={shown} today={today} /><Timeline holdings={holdings} analysis={shown} today={today} action={<CalendarButton holdings={holdings} analysis={shown} today={today} advance={Boolean(portfolio.advanceTax)} />} /></div>
                         <ComparisonTable analysis={shown} />
-                        {!person && !sample && <ThenAndNow history={portfolio.history ?? []} today={today} />}
+                        {!person && !sample && <ThenAndNow history={portfolio.history ?? []} sales={portfolio.sales} today={today} />}
                       </>
                     ) : (
                       <Card className="py-10 text-center sm:py-14">
@@ -213,7 +216,7 @@ export function Dashboard() {
                     )}
                     <HoldingsManager
                       holdings={holdings} all={portfolio.holdings} analysis={shown} prices={p.prices} settings={portfolio.settings} today={today}
-                      onEdit={(bucket, holding) => setForm({ bucket, holding })} onRemove={p.removeHolding} onReplace={p.replaceHoldings} onSample={p.loadSample} onBackup={backup}
+                      onEdit={(bucket, holding) => setForm({ bucket, holding })} onSell={setSelling} onRemove={p.removeHolding} onReplace={p.replaceHoldings} onSample={p.loadSample} onBackup={backup}
                       onRestore={(b) => p.replaceAll({ ...b, exportedOn: today, remindAfter: undefined }, "Backup restored.")}
                     />
                   </>
@@ -231,6 +234,7 @@ export function Dashboard() {
       {form && (
         <HoldingForm {...form} today={today} holdings={portfolio.holdings} settings={portfolio.settings} prices={p.prices} onClose={() => setForm(null)} onSave={(h) => { p.saveHolding(h); if (form.prefill) setAdded("Added to My portfolio."); setForm(null); }} />
       )}
+      {selling && <SaleForm portfolio={portfolio} analysis={full} today={today} start={selling} onSave={p.patch} onClose={() => setSelling(null)} />}
       {p.undo ? <Toast text={p.undo.message} onClose={p.dismissUndo} action={<Button variant="ghost" size="sm" className="font-semibold hover:bg-slate-700" onClick={p.applyUndo}>{t("Undo")}</Button>} />
         : added && <Toast text={added} onClose={() => setAdded(null)} />}
 

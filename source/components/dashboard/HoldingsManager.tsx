@@ -11,6 +11,7 @@ import { BUCKET_ORDER, instalments, isLongTerm } from "@/lib/mathEngine";
 import type { BucketId, Holding, Portfolio, PortfolioAnalysis, PriceBook, Settings } from "@/lib/types";
 import { downloadCsv, ImportDialog } from "./ImportDialog";
 import { t } from "@/lib/i18n";
+import { saleKindOf } from "@/lib/sales";
 import { isShare } from "@/lib/shares";
 import { getPrefs } from "@/lib/prefs";
 import { CautionList } from "./Cautions";
@@ -21,13 +22,13 @@ import { bucketName, PriceTag, Return } from "./shared";
 interface Props {
   /** `all` includes family members who are filtered out, so an import never drops them. */
   holdings: Holding[]; all: Holding[]; analysis: PortfolioAnalysis; prices: PriceBook; settings: Settings; today: string;
-  onEdit(bucket: BucketId, holding: Holding | null): void; onRemove(id: string, name: string): void;
+  onEdit(bucket: BucketId, holding: Holding | null): void; onSell(id: string): void; onRemove(id: string, name: string): void;
   onReplace(h: Holding[], message: string): void; onSample(): void; onBackup(): void; onRestore(p: Portfolio): void;
 }
 
 function details(h: Holding, today: string): string {
   if (isShare(h)) return `${getPrefs().private ? "Number hidden" : `${h.quantity.toLocaleString("en-IN")} shares`}, bought at ₹${h.buyPrice!.toLocaleString("en-IN")}${h.sector && h.sector !== "Not set" ? `, ${h.sector}` : ""}`;
-  if (h.bucket === "mutualFund" && h.lots) return `${h.category}, ${h.lots.length} purchase${h.lots.length === 1 ? "" : "s"} from your statement, ${formatInr(h.invested)} in all`;
+  if (h.bucket === "mutualFund" && h.lots) return `${h.category}, ${h.lots.length} purchase${h.lots.length === 1 ? "" : "s"}, ${formatInr(h.invested)} in all`;
   if (h.bucket === "mutualFund" && h.sip) return `${h.category}, SIP of ${formatInr(h.sip.monthly)} a month, ${instalments(h, today).length} paid, ${formatInr(h.invested)} in all`;
   if (h.bucket === "bank") {
     const amount = h.schemeType === "RD" ? `${formatInr(h.principal)} a month` : formatInr(h.principal);
@@ -40,7 +41,7 @@ function details(h: Holding, today: string): string {
   return `${h.quantity} at ${h.buyCurrency === "INR" ? "₹" : ""}${h.buyPrice.toLocaleString("en-IN")}${h.buyCurrency === "USDT" ? " USDT" : ""}, ${h.venue}`;
 }
 
-export function HoldingsManager({ holdings, all, analysis, prices, settings, today, onEdit, onRemove, onReplace, onSample, onBackup, onRestore }: Props) {
+export function HoldingsManager({ holdings, all, analysis, prices, settings, today, onEdit, onSell, onRemove, onReplace, onSample, onBackup, onRestore }: Props) {
   const [tab, setTab] = useState<BucketId>("bank");
   const [importing, setImporting] = useState(false);
   const valuation = new Map(analysis.holdings.map((h) => [h.id, h]));
@@ -85,7 +86,7 @@ export function HoldingsManager({ holdings, all, analysis, prices, settings, tod
                         <p className="break-words font-semibold">{v.label}{h.owner && h.owner !== "Self" && <span className="font-normal text-muted-foreground"> ({h.owner})</span>}</p>
                         <p className="num text-sm text-muted-foreground">{details(h, today)}</p>
                         {isShare(h) && <p className="num text-sm text-muted-foreground">Tax if sold today: {formatInr(v.taxIfRealised)} ({isLongTerm(h, today) ? "long-term, 12.5% above the shared ₹1.25L" : "20%, held under a year"})</p>}
-                        {h.bucket === "mutualFund" && h.amfiCode && <a href={`#explore/fundcheck/${h.amfiCode}`} className="mt-1 inline-block text-sm font-medium underline decoration-slate-400 underline-offset-4">Check this fund</a>}
+                        <p className="mt-1 flex flex-wrap gap-x-5 text-sm font-medium">{h.bucket === "mutualFund" && h.amfiCode && <a href={`#explore/fundcheck/${h.amfiCode}`} className="underline decoration-slate-400 underline-offset-4">Check this fund</a>}{saleKindOf(h) && <button type="button" className="underline decoration-slate-400 underline-offset-4" onClick={() => onSell(h.id)}>I sold some<span className="sr-only"> of {v.label}</span></button>}</p>
                         <CautionList className="mt-2.5" items={holdingCautions(h, v, { holdings, analysis, settings, prices, today })} fold />
                         <details className="mt-2 text-sm"><summary className="w-fit text-muted-foreground underline decoration-slate-400 underline-offset-4">Tax and rules</summary><ul className="mt-1.5 max-w-prose space-y-0.5">{v.notes.filter(Boolean).map((n) => <li key={n}><Rich text={n} /></li>)}</ul></details>
                         </div>
