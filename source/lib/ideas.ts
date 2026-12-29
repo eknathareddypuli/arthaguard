@@ -79,7 +79,7 @@ export const IDEAS: readonly Idea[] = [
   i("epfname", "retirement", "Check the name on your PF", "A spelling that differs from Aadhaar can hold up a claim for months. It is easier to correct while you are still employed."),
   i("longlife", "retirement", "Plan for the longer life", "One partner of a couple may well live past 90. Money that lasts to 80 leaves ten years open.", "#plan/retire", "Open Retirement Check"),
   /* home loan */
-  i("early", "home loan", "The first years are mostly interest", "On a 20-year loan at 9%, more than 80% of the first EMI is interest. That is why extra money helps most early on.", "#plan/loans", "Try Loan Prepay"),
+  i("early", "home loan", "The first years are mostly interest", "On a 20-year loan at 9%, more than 80% of the first EMI is interest. That is why extra money helps most early on.", "#plan/loans/prepay", "Open the calculator"),
   i("tenure", "home loan", "When rates rise, the end date moves", "Banks often keep the EMI the same and add months instead. The end date on your statement shows it."),
 ];
 

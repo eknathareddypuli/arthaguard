@@ -102,7 +102,7 @@ describe("idea of the day", () => {
     const pages = readFileSync("components/pages/pages.tsx", "utf8");
     // Links in the Tools list are held to the same rule.
     hrefs.push(...[...readFileSync("components/dashboard/Tools.tsx", "utf8").matchAll(/\["(#[\w/]+|[\w-]+\/)", "/g)].map((m) => m[1]));
-    for (const h of hrefs) expect(h.startsWith("#") ? /^#(flags|month|sold|afford|compare|fit|return|budget|year|plan\/(ready|loans|goals|retire|mix|deposits|tax|events|family)|explore\/fundcheck)$/.test(h) : pages.includes(`slug: "${h.replace("/", "")}"`), h).toBe(true);
+    for (const h of hrefs) expect(h.startsWith("#") ? /^#(flags|month|sold|afford|compare|fit|return|budget|year|calc\/(gap|idle|sip|policy|halves|gold|coin|deductions|waiting|levers)|plan\/loans\/(sooner|prepay|finish|part|first|move|ask)|plan\/(ready|loans|goals|retire|mix|deposits|tax|events|family)|explore\/fundcheck)$/.test(h) : pages.includes(`slug: "${h.replace("/", "")}"`), h).toBe(true);
     for (const e of LIFE_EVENTS) expect(new Set(e.tasks.map((t) => t.id)).size).toBe(e.tasks.length);
   });
 });

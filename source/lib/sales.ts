@@ -6,7 +6,7 @@ import { dueDates, taxYearOf } from "./advanceTax";
 import { addMonths } from "./dates";
 import { effectiveTaxPct, fundLots, ownerOf } from "./mathEngine";
 import { TAX_RULES } from "./taxRules";
-import type { BucketId, Holding, IsoDate, Owner, Sale, SaleKind } from "./types";
+import type { BucketId, Holding, IsoDate, Owner, Portfolio, Sale, SaleKind } from "./types";
 
 export type SaleClass = "equityShort" | "equityLong" | "slab" | "otherLong" | "crypto";
 export const CLASS_NAMES: Record<SaleClass, string> = {
@@ -148,6 +148,18 @@ export function takenGains(sales: readonly Sale[] | undefined, from: IsoDate, to
 }
 /** Long-term equity gains already taken this tax year, which use up the tax-free amount. */
 export const exemptionUsed = (sales: readonly Sale[] | undefined, owner: Owner, today: IsoDate) => gainsReport(sales, { year: taxYearOf(today), owner, slabPct: 30 }).exemptUsed;
+
+/* ---------- one person, one year ---------- */
+
+export const person = (p: Portfolio, o: Owner) => (o === "Self" ? p.settings.taxSlabPct : (p.settings.slabs?.[o] ?? p.settings.taxSlabPct));
+/** The report for one person and year, with old losses for the visitor alone. */
+export function reportFor(p: Portfolio, year: number, owner: Owner = "Self"): GainsReport {
+  const old = owner === "Self" && p.oldLosses?.year === year ? p.oldLosses : null;
+  return gainsReport(p.sales, { year, owner, slabPct: person(p, owner), oldShort: old?.short, oldLong: old?.long });
+}
+
+/** Tax still owed on sales made by a day, after TDS on them. An instalment does not cover a gain that came later. */
+export const owedBy = (p: Portfolio, year: number) => (day: string) => { const r = reportFor({ ...p, sales: (p.sales ?? []).filter((s) => s.on <= day) }, year); return r.tax - r.crypto.tds; };
 
 /* ---------- files for a CA ---------- */
 

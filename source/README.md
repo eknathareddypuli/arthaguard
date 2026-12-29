@@ -20,7 +20,7 @@ Upload everything in `site/` to the root of the GitHub Pages repo.
 
 ## Separate pages
 
-`/fd-after-tax/`, `/lic-policy-return/`, `/scam-check/`, `/gold-bill-check/`, `/no-cost-emi/`, `/credit-card-cost/`, `/rent-or-buy/`, `/old-or-new-regime/`, `/fd-ladder/`, `/break-fd/`, `/health-policy-check/` and `/find-lost-money/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
+`/fd-after-tax/`, `/lic-policy-return/`, `/scam-check/`, `/gold-bill-check/`, `/no-cost-emi/`, `/credit-card-cost/`, `/rent-or-buy/`, `/old-or-new-regime/`, `/home-loan-prepayment/`, `/fd-ladder/`, `/break-fd/`, `/health-policy-check/` and `/find-lost-money/` have their own titles, text and share images, and are listed in `sitemap.xml`. Edit them in `components/pages/pages.tsx`. The share images are `scripts/share*.jpg`, drawn from `scripts/share/card.html`. To have Google list the pages sooner, add the site in Google Search Console and submit `sitemap.xml`.
 
 ## Daily price file
 
@@ -150,3 +150,7 @@ Set in `hooks/useMotion.ts` and `app/globals.css`, and meant to be kept:
 - **Not modelled**: surcharge (except in Old or New Regime), pre-2018 equity grandfathering, the savings-interest deduction.
 
 Tax rules reviewed 27 December 2026 for tax year 2026-27.
+
+## Loans, tips and calculators
+
+`lib/loans.ts` holds the loan maths, the lender letter and the RBI links. `lib/improve.ts` writes the Ways to Improve tips: at most five in an area, none when nothing is wrong, and never advice to buy or sell. `lib/calc.ts` holds the ten calculators, which open at `#calc/<name>`. Their tests are in `tests/loans.test.ts`.
