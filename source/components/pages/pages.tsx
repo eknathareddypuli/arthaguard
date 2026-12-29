@@ -4,6 +4,7 @@ import { PolicyChecker } from "@/components/dashboard/PolicyChecker";
 import { ScamCheck } from "@/components/dashboard/ScamCheck";
 import { Mark } from "@/components/dashboard/icons";
 import { Field, Input, Select } from "@/components/ui/field";
+import { LoanTools } from "@/components/dashboard/LoanTools";
 import { BreakTool, HealthTool, LadderTool, LostTool, RegimeTool } from "./more";
 import { Big, num, Row, Rows, span, Split, useBoxes } from "./parts";
 import { cardFixed, cardMinimum, cardYearlyPct, emiOrCash, GOLD, goldBill, rentOrBuy } from "@/lib/everyday";
@@ -54,6 +55,11 @@ export const PAGES = [
     slug: "old-or-new-regime", nav: "Old or new regime", title: "Old or new tax regime calculator for 2026-27",
     description: "Compare income tax under the old and new regimes for 2026-27, and see the deductions at which the two are level. Free, no login.",
     h1: "Old regime or new?", lead: "Your tax both ways, and how much in deductions the old one needs to catch up.",
+  },
+  {
+    slug: "home-loan-prepayment", nav: "Home loan prepayment", title: "Home loan prepayment calculator: end your loan sooner",
+    description: "See how many years and rupees an extra EMI, a yearly rise or a part payment takes off your home loan. Free, no login.",
+    h1: "End your home loan sooner", lead: "Small extra payments cut years off a long loan. Type three figures and see which change does the most.",
   },
   {
     slug: "fd-ladder", nav: "FD ladder", title: "FD ladder calculator: money that comes free every year",
@@ -202,6 +208,12 @@ function RentTool() {
 }
 
 const MORE: Record<Slug, readonly [string, ReactNode][]> = {
+  "home-loan-prepayment": [
+    ["Why does a small extra payment save so much?", "In the early years, most of the EMI is interest. An extra payment goes fully to what you owe, so every later month charges interest on less."],
+    ["Can the bank charge me for paying early?", "Not on a floating-rate loan taken by a person for anything but business. On a fixed rate, the charge has to be stated in the loan papers. The tab Ask your lender links to the RBI rule."],
+    ["What should come before a prepayment?", "Two things. Emergency money, because a payment cannot be taken back. And any loan with a higher rate, such as a card balance, because the same rupees save more there."],
+    ["Does it affect my tax?", "It can. In the old regime, home loan interest and principal lower your tax up to set limits, so less interest can mean a smaller deduction. In the new regime, a home you live in gets no deduction for interest."],
+  ],
   "old-or-new-regime": [
     ["Which one applies if I do nothing?", "The new regime. To use the old one, you choose it, usually when you file. Salaried people can choose again each year. With business income, changing back is limited."],
     ["Why can ₹12.75 lakh of salary be tax-free?", "In the new regime, a rebate removes the tax on taxable income up to ₹12 lakh, and salaried people first take off a ₹75,000 standard deduction. Just above that line, the tax cannot be more than the income over it."],
@@ -287,10 +299,10 @@ export function ToolPage({ slug, today }: { slug: Slug; today: string }) {
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <section aria-label={page.nav} className="rounded-2xl border bg-card p-5 shadow-lift sm:p-7">
-          {slug === "fd-after-tax" ? <FdTool /> : slug === "lic-policy-return" ? <PolicyChecker settings={DEFAULT_SETTINGS} today={today} /> : slug === "gold-bill-check" ? <GoldTool /> : slug === "no-cost-emi" ? <EmiTool /> : slug === "credit-card-cost" ? <CardTool /> : slug === "rent-or-buy" ? <RentTool /> : slug === "old-or-new-regime" ? <RegimeTool /> : slug === "fd-ladder" ? <LadderTool today={today} /> : slug === "break-fd" ? <BreakTool today={today} /> : slug === "health-policy-check" ? <HealthTool /> : slug === "find-lost-money" ? <LostTool /> : <ScamCheck />}
+          {slug === "fd-after-tax" ? <FdTool /> : slug === "lic-policy-return" ? <PolicyChecker settings={DEFAULT_SETTINGS} today={today} /> : slug === "gold-bill-check" ? <GoldTool /> : slug === "no-cost-emi" ? <EmiTool /> : slug === "credit-card-cost" ? <CardTool /> : slug === "rent-or-buy" ? <RentTool /> : slug === "old-or-new-regime" ? <RegimeTool /> : slug === "home-loan-prepayment" ? <LoanTools today={today} /> : slug === "fd-ladder" ? <LadderTool today={today} /> : slug === "break-fd" ? <BreakTool today={today} /> : slug === "health-policy-check" ? <HealthTool /> : slug === "find-lost-money" ? <LostTool /> : <ScamCheck />}
         </section>
         <div className="mt-10 grid gap-x-12 gap-y-8 md:grid-cols-2">{MORE[slug].map(([q, a]) => <section key={q}><h2 className="text-xl font-semibold">{q}</h2><p className="mt-1.5 text-muted-foreground">{a}</p></section>)}</div>
-        <p className="mt-8 text-sm text-muted-foreground">{slug === "gold-bill-check" ? `GST and hallmarking charges checked in December 2026.` : slug === "health-policy-check" ? "Rules checked in December 2026." : slug === "find-lost-money" ? "Addresses checked in December 2026." : `Tax rules for ${TAX_RULES.taxYear}.`} Nothing you type here is saved or sent.</p>
+        <p className="mt-8 text-sm text-muted-foreground">{slug === "gold-bill-check" ? `GST and hallmarking charges checked in December 2026.` : slug === "home-loan-prepayment" ? "RBI rules checked in December 2026." : slug === "health-policy-check" ? "Rules checked in December 2026." : slug === "find-lost-money" ? "Addresses checked in December 2026." : `Tax rules for ${TAX_RULES.taxYear}.`} Nothing you type here is saved or sent.</p>
         <nav aria-label="More tools" className="mt-10 border-t pt-6"><h2 className="font-semibold">More free tools</h2><ul className="mt-2 flex flex-wrap gap-x-8 gap-y-2">{PAGES.filter((p) => p.slug !== slug).map((p) => <li key={p.slug}><a href={`../${p.slug}/`} className="underline decoration-slate-400 underline-offset-4">{p.nav}</a></li>)}<li><a href="../" className="underline decoration-slate-400 underline-offset-4">Check a whole portfolio</a></li></ul></nav>
       </main>
       <footer className="border-t bg-card px-4 py-3 text-center text-xs leading-snug text-muted-foreground">{DISCLAIMER} <a href="../#privacy" className="font-semibold text-foreground underline underline-offset-2">Privacy</a></footer>

@@ -12,7 +12,7 @@ import { formatDate, formatInr, formatPct } from "@/lib/format";
 import { ownerOf } from "@/lib/mathEngine";
 import { loanInterestInYear } from "@/lib/money";
 import { openGains } from "@/lib/rhythm";
-import { CLASS_NAMES, countOf, cryptoCsv, gainOf, gainsCsv, gainsReport, saleClass, saleKindOf, sellFrom, type GainsReport, type SaleClass } from "@/lib/sales";
+import { CLASS_NAMES, countOf, cryptoCsv, gainOf, gainsCsv, person, reportFor, saleClass, saleKindOf, sellFrom, type GainsReport, type SaleClass } from "@/lib/sales";
 import { DISCLAIMER, TAX_RULES } from "@/lib/taxRules";
 import { OWNERS, SALE_KINDS, type BankHolding, type Owner, type Portfolio, type PortfolioAnalysis, type Sale } from "@/lib/types";
 import { saleSchema } from "@/lib/validation";
@@ -92,13 +92,6 @@ export function SaleForm({ portfolio, analysis, today, start, edit, onSave, onCl
   );
 }
 
-const person = (p: Portfolio, o: Owner) => (o === "Self" ? p.settings.taxSlabPct : (p.settings.slabs?.[o] ?? p.settings.taxSlabPct));
-/** The report for one person and year, with old losses for the visitor alone. */
-export function reportFor(p: Portfolio, year: number, owner: Owner = "Self"): GainsReport {
-  const old = owner === "Self" && p.oldLosses?.year === year ? p.oldLosses : null;
-  return gainsReport(p.sales, { year, owner, slabPct: person(p, owner), oldShort: old?.short, oldLong: old?.long });
-}
-
 /** Crypto stands apart, because its losses count for nothing. */
 export function GainWords({ r }: { r: GainsReport }) {
   const rest = r.rows.filter((x) => x.cls !== "crypto");
@@ -106,8 +99,6 @@ export function GainWords({ r }: { r: GainsReport }) {
   const coins = r.rows.length > rest.length;
   return <>{rest.length > 0 && <><Signed n={net} /> on shares, funds and gold</>}{rest.length > 0 && coins && ", and "}{coins && <>{formatInr(r.crypto.gains)} of gains on crypto</>}.</>;
 }
-/** Tax still owed on sales made by a day, after TDS on them. An instalment does not cover a gain that came later. */
-export const owedBy = (p: Portfolio, year: number) => (day: string) => { const r = reportFor({ ...p, sales: (p.sales ?? []).filter((s) => s.on <= day) }, year); return r.tax - r.crypto.tds; };
 
 interface Props { portfolio: Portfolio; analysis: PortfolioAnalysis; today: string; onPatch(p: Partial<Portfolio>, message?: string): void }
 export function Sold({ portfolio, analysis, today, onPatch }: Props) {

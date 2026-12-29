@@ -9,18 +9,22 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { advanceTax, ADVANCE_TAX_FROM_INR, DEFERRAL_PCT_A_MONTH, taxEvents, taxYearOf, type TaxInputs } from "@/lib/advanceTax";
 import { download } from "@/lib/backup";
 import { exampleInr, formatDate, formatInr, formatPct } from "@/lib/format";
-import { coverFacts, depositAgainstLoan, EMERGENCY_MONTHS, emergencyMonths, goalFacts, linkedGoals, loanBalance, pctTaken, loanFacts, prepay, retirement, toIcs } from "@/lib/money";
+import { coverFacts, depositAgainstLoan, EMERGENCY_MONTHS, emergencyMonths, goalFacts, linkedGoals, loanBalance, pctTaken, loanFacts, retirement, toIcs } from "@/lib/money";
 import { NEAR_MATURITY_DAYS } from "@/lib/taxRules";
 import { LOAN_KINDS, OWNERS, type BankHolding, type Goal, type Holding, type Loan, type Portfolio, type PortfolioAnalysis, type Settings } from "@/lib/types";
 import { goalSchema, loanSchema } from "@/lib/validation";
 import { cn } from "@/lib/utils";
+import type { Area, Tip } from "@/lib/improve";
+import { Ways } from "./Improve";
+import { LoanTools } from "./LoanTools";
 import { LifeEvents } from "./LifeEvents";
 import { FamilyFile } from "./FamilyFile";
 import { BadYear, Buckets, LifeLine } from "./Later";
 import { TargetMix } from "./Mix";
-import { GainWords, owedBy, reportFor } from "./Sold";
+import { owedBy, reportFor } from "@/lib/sales";
+import { GainWords } from "./Sold";
 import { BreakTool, LadderTool } from "../pages/more";
-import { amount, num, show, useFigures } from "./figures";
+import { num, show, useFigures } from "./figures";
 import { PriceTag, showActiveTab } from "./shared";
 
 
@@ -260,41 +264,6 @@ export function Goals({ goals, analysis, settings, today, onChange }: { goals: r
 
 
 
-export function Prepay({ loans, today }: { loans: readonly Loan[]; today: string }) {
-  const open = loans.filter((l) => loanFacts(l, today).monthsLeft);
-  const [id, setId] = useState("");
-  const [extra, setExtra] = useState("2000");
-  const [once, setOnce] = useState("");
-  const loan = open.find((l) => l.id === id) ?? open[0];
-  const [a, b] = [amount(extra), amount(once)];
-  const ok = a >= 0 && b >= 0;
-  if (!loan) return <Card><CardTitle>Loan Prepay</CardTitle><p className="mt-2 text-muted-foreground">Add a loan with its EMI to see what a little extra each month does.</p></Card>;
-  const r = ok ? prepay(loan, a, b, today) : null;
-  return (
-    <Card>
-      <CardTitle>Loan Prepay</CardTitle>
-      <CardDescription>What paying a little more does to a loan, with the same rate throughout.</CardDescription>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <Field id="pp-l" label="Loan">{(p) => <Select {...p} value={loan.id} onChange={(e) => setId(e.target.value)}>{open.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
-        <Field id="pp-m" label="Extra each month (₹)" error={a >= 0 ? undefined : "Enter an amount"}>{(p) => <Input {...p} inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} />}</Field>
-        <Field id="pp-o" label="One payment now (₹)" error={b >= 0 ? undefined : "Enter an amount"}>{(p) => <Input {...p} inputMode="decimal" value={once} onChange={(e) => setOnce(e.target.value)} />}</Field>
-      </div>
-      {r && r.monthsSaved !== null && (
-        <div aria-live="polite" className="mt-5">
-          <p className="num text-3xl font-semibold leading-tight">{r.then.owed <= 0 ? "This clears the loan" : r.monthsSaved === 0 ? "No change yet" : `${years(r.monthsSaved)} sooner`}</p>
-          <p className="num mt-1 text-lg">Interest saved: <span className="font-semibold">{formatInr(r.interestSaved!)}</span></p>
-          <dl className="num mt-4 grid grid-cols-[1fr_auto_auto] gap-x-5 gap-y-1.5 text-sm">
-            <dt><span className="sr-only">Compared</span></dt><dd className="text-right text-muted-foreground">Now</dd><dd className="text-right text-muted-foreground">With extra</dd>
-            <dt>Time left</dt><dd className="text-right">{years(r.now.monthsLeft!)}</dd><dd className="text-right font-medium">{years(r.then.monthsLeft!)}</dd>
-            <dt>Interest still to pay</dt><dd className="text-right">{formatInr(r.now.interestLeft!)}</dd><dd className="text-right font-medium">{formatInr(r.then.interestLeft!)}</dd>
-          </dl>
-        </div>
-      )}
-      <p className="mt-4 text-sm text-muted-foreground">Ask the lender two things first: whether it charges for early payment, and that the extra shortens the loan instead of lowering the EMI. Money paid in cannot be taken back for an emergency.</p>
-    </Card>
-  );
-}
-
 export function CoverCheck({ portfolio, today, onSave }: { portfolio: Portfolio; today: string; onSave(c: NonNullable<Portfolio["cover"]>): void }) {
   const own = (x: { owner?: string }) => !x.owner || x.owner === "Self";
   const policies = portfolio.holdings.reduce((s, h) => s + (h.bucket === "insurance" && own(h) ? h.sumAssured : 0), 0);
@@ -428,22 +397,22 @@ export function AdvanceTaxPlanner({ portfolio, today, onSave }: { portfolio: Por
 }
 
 const breakable = (hs: readonly Holding[], today: string) => hs.filter((h): h is BankHolding => h.bucket === "bank" && h.schemeType === "FD" && h.startDate < today && h.maturityDate !== null && h.maturityDate > today);
-interface PlanProps { portfolio: Portfolio; analysis: PortfolioAnalysis; today: string; initial?: string; onPatch(p: Partial<Portfolio>, message?: string): void }
+interface PlanProps { part?: string; tips: Record<Area, Tip[]>; portfolio: Portfolio; analysis: PortfolioAnalysis; today: string; initial?: string; onPatch(p: Partial<Portfolio>, message?: string): void }
 const PLAN_TABS = [["ready", "Ready money"], ["loans", "Loans"], ["goals", "Goals"], ["retire", "Retirement"], ["mix", "My mix"], ["deposits", "Deposits"], ["tax", "Advance tax"], ["events", "Life events"], ["family", "Family file"]] as const;
-export function Plan({ portfolio, analysis, today, initial = "ready", onPatch }: PlanProps) {
+export function Plan({ portfolio, analysis, today, initial = "ready", part, tips, onPatch }: PlanProps) {
   const pair = "grid items-start gap-6 lg:grid-cols-2";
   return (
     <Tabs.Root defaultValue={initial}>
       <Tabs.List ref={showActiveTab} aria-label="Plan" className="relative flex gap-1 overflow-x-auto border-b">
         {PLAN_TABS.map(([v, l]) => <Tabs.Trigger key={v} value={v} className="-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-muted-foreground -outline-offset-2 data-[state=active]:border-primary data-[state=active]:font-semibold data-[state=active]:text-foreground">{l}</Tabs.Trigger>)}
       </Tabs.List>
-      <Tabs.Content value="ready" className="pt-6"><div className={pair}><EmergencyMonths key={portfolio.monthlyExpenses ?? "none"} analysis={analysis} monthly={portfolio.monthlyExpenses} onSave={(monthlyExpenses) => onPatch({ monthlyExpenses })} /><CoverCheck portfolio={portfolio} today={today} onSave={(cover) => onPatch({ cover })} /></div></Tabs.Content>
-      <Tabs.Content value="loans" className="pt-6"><div className={pair}><Loans loans={portfolio.loans ?? []} today={today} onChange={(loans, m) => onPatch({ loans }, m)} /><div className="space-y-6"><Prepay loans={portfolio.loans ?? []} today={today} /><LoanOrDeposit holdings={portfolio.holdings} analysis={analysis} loans={portfolio.loans ?? []} today={today} /></div></div></Tabs.Content>
-      <Tabs.Content value="goals" className="pt-6"><div className={pair}><Goals goals={portfolio.goals ?? []} analysis={analysis} settings={portfolio.settings} today={today} onChange={(goals, m) => onPatch({ goals }, m)} /><LifeLine portfolio={portfolio} analysis={analysis} today={today} /></div></Tabs.Content>
-      <Tabs.Content value="retire" className="space-y-6 pt-6"><div className={pair}><Retirement portfolio={portfolio} analysis={analysis} onSave={(r) => onPatch({ retirement: r })} /><Buckets key={portfolio.buckets ? "saved" : JSON.stringify(portfolio.retirement ?? null)} portfolio={portfolio} onSave={(buckets) => onPatch({ buckets })} /></div><BadYear key={JSON.stringify(portfolio.retirement ?? null)} portfolio={portfolio} /></Tabs.Content>
+      <Tabs.Content value="ready" className="space-y-6 pt-6"><div className={pair}><EmergencyMonths key={portfolio.monthlyExpenses ?? "none"} analysis={analysis} monthly={portfolio.monthlyExpenses} onSave={(monthlyExpenses) => onPatch({ monthlyExpenses })} /><CoverCheck portfolio={portfolio} today={today} onSave={(cover) => onPatch({ cover })} /></div><Ways tips={tips} areas={["emergency"]} /></Tabs.Content>
+      <Tabs.Content value="loans" className="space-y-6 pt-6"><div className={pair}><Loans loans={portfolio.loans ?? []} today={today} onChange={(loans, m) => onPatch({ loans }, m)} /><LoanOrDeposit holdings={portfolio.holdings} analysis={analysis} loans={portfolio.loans ?? []} today={today} /></div><Card><CardTitle>Ways to Improve</CardTitle><CardDescription>What each change does to one loan, in rupees and months.</CardDescription><div className="mt-5"><LoanTools key={(portfolio.loans ?? []).map((l) => l.id).join()} portfolio={portfolio} analysis={analysis} today={today} initial={part} money={formatInr} /></div></Card></Tabs.Content>
+      <Tabs.Content value="goals" className="space-y-6 pt-6"><div className={pair}><Goals goals={portfolio.goals ?? []} analysis={analysis} settings={portfolio.settings} today={today} onChange={(goals, m) => onPatch({ goals }, m)} /><LifeLine portfolio={portfolio} analysis={analysis} today={today} /></div><Ways tips={tips} areas={["goals"]} /></Tabs.Content>
+      <Tabs.Content value="retire" className="space-y-6 pt-6"><div className={pair}><Retirement portfolio={portfolio} analysis={analysis} onSave={(r) => onPatch({ retirement: r })} /><Buckets key={portfolio.buckets ? "saved" : JSON.stringify(portfolio.retirement ?? null)} portfolio={portfolio} onSave={(buckets) => onPatch({ buckets })} /></div><Ways tips={tips} areas={["retirement"]} /><BadYear key={JSON.stringify(portfolio.retirement ?? null)} portfolio={portfolio} /></Tabs.Content>
       <Tabs.Content value="mix" className="pt-6"><TargetMix portfolio={portfolio} analysis={analysis} onSave={(target) => onPatch({ target })} /></Tabs.Content>
-      <Tabs.Content value="deposits" className="space-y-6 pt-6"><Card><CardTitle>Break This FD?</CardTitle><CardDescription>The penalty for leaving early against the gain from a better rate.</CardDescription><div className="mt-5"><BreakTool today={today} deposits={breakable(portfolio.holdings, today)} slab={portfolio.settings.taxSlabPct} money={formatInr} /></div></Card><Card><CardTitle>FD Ladder</CardTitle><CardDescription>Several deposits that end one after another, so some money is always near.</CardDescription><div className="mt-5"><LadderTool today={today} slab={portfolio.settings.taxSlabPct} money={formatInr} /></div></Card></Tabs.Content>
-      <Tabs.Content value="tax" className="pt-6"><AdvanceTaxPlanner portfolio={portfolio} today={today} onSave={(advance) => onPatch({ advanceTax: advance })} /></Tabs.Content>
+      <Tabs.Content value="deposits" className="space-y-6 pt-6"><Ways tips={tips} areas={["deposits"]} /><Card><CardTitle>Break This FD?</CardTitle><CardDescription>The penalty for leaving early against the gain from a better rate.</CardDescription><div className="mt-5"><BreakTool today={today} deposits={breakable(portfolio.holdings, today)} slab={portfolio.settings.taxSlabPct} money={formatInr} /></div></Card><Card><CardTitle>FD Ladder</CardTitle><CardDescription>Several deposits that end one after another, so some money is always near.</CardDescription><div className="mt-5"><LadderTool today={today} slab={portfolio.settings.taxSlabPct} money={formatInr} /></div></Card></Tabs.Content>
+      <Tabs.Content value="tax" className="space-y-6 pt-6"><AdvanceTaxPlanner portfolio={portfolio} today={today} onSave={(advance) => onPatch({ advanceTax: advance })} /><Ways tips={tips} areas={["tax"]} /></Tabs.Content>
       <Tabs.Content value="events" className="pt-6"><LifeEvents portfolio={portfolio} analysis={analysis} today={today} onPatch={onPatch} /></Tabs.Content>
       <Tabs.Content value="family" className="pt-6"><FamilyFile portfolio={portfolio} analysis={analysis} today={today} onSave={(where) => onPatch({ where })} /></Tabs.Content>
     </Tabs.Root>

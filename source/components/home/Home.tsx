@@ -101,6 +101,7 @@ const STEPS = [
   ["Decide for yourself", "Test a swap, a bad year or another tax slab before you act."],
 ];
 const TOOLS = [
+  ["home-loan-prepayment", "How do I end my loan sooner?", "Years and rupees saved by each small change."],
   ["fd-after-tax", "What does my FD leave after tax?", "Your slab and inflation, taken off the bank's number."],
   ["lic-policy-return", "What does my LIC policy earn?", "The yearly return hidden in the quote."],
   ["scam-check", "Is this offer a scam?", "Seven warning signs, then the official places to verify."],

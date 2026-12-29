@@ -14,17 +14,21 @@ import { t } from "@/lib/i18n";
 import { saleKindOf } from "@/lib/sales";
 import { isShare } from "@/lib/shares";
 import { getPrefs } from "@/lib/prefs";
+import type { Area, Tip } from "@/lib/improve";
 import { CautionList } from "./Cautions";
+import { Ways } from "./Improve";
 import { BUCKET_ICONS } from "./icons";
 import { Rich } from "./Rich";
 import { bucketName, PriceTag, Return } from "./shared";
 
 interface Props {
   /** `all` includes family members who are filtered out, so an import never drops them. */
-  holdings: Holding[]; all: Holding[]; analysis: PortfolioAnalysis; prices: PriceBook; settings: Settings; today: string;
+  holdings: Holding[]; all: Holding[]; analysis: PortfolioAnalysis; prices: PriceBook; settings: Settings; today: string; tips: Record<Area, Tip[]>;
   onEdit(bucket: BucketId, holding: Holding | null): void; onSell(id: string): void; onRemove(id: string, name: string): void;
   onReplace(h: Holding[], message: string): void; onSample(): void; onBackup(): void; onRestore(p: Portfolio): void;
 }
+
+const AREAS_OF: Record<BucketId, readonly Area[]> = { bank: ["deposits"], mutualFund: ["funds"], crypto: ["crypto"], insurance: ["insurance"], other: ["gold", "shares"] };
 
 function details(h: Holding, today: string): string {
   if (isShare(h)) return `${getPrefs().private ? "Number hidden" : `${h.quantity.toLocaleString("en-IN")} shares`}, bought at ₹${h.buyPrice!.toLocaleString("en-IN")}${h.sector && h.sector !== "Not set" ? `, ${h.sector}` : ""}`;
@@ -41,7 +45,7 @@ function details(h: Holding, today: string): string {
   return `${h.quantity} at ${h.buyCurrency === "INR" ? "₹" : ""}${h.buyPrice.toLocaleString("en-IN")}${h.buyCurrency === "USDT" ? " USDT" : ""}, ${h.venue}`;
 }
 
-export function HoldingsManager({ holdings, all, analysis, prices, settings, today, onEdit, onSell, onRemove, onReplace, onSample, onBackup, onRestore }: Props) {
+export function HoldingsManager({ holdings, all, analysis, prices, settings, today, tips, onEdit, onSell, onRemove, onReplace, onSample, onBackup, onRestore }: Props) {
   const [tab, setTab] = useState<BucketId>("bank");
   const [importing, setImporting] = useState(false);
   const valuation = new Map(analysis.holdings.map((h) => [h.id, h]));
@@ -105,7 +109,8 @@ export function HoldingsManager({ holdings, all, analysis, prices, settings, tod
                   );
                 })}
               </ul>
-              <Button variant="outline" className="mt-2" onClick={() => onEdit(b, null)}>
+              {rows.length > 0 && <Ways plain tips={tips} areas={AREAS_OF[b]} />}
+              <Button variant="outline" className="mt-4" onClick={() => onEdit(b, null)}>
                 <Plus />Add {{ bank: "bank scheme", mutualFund: "mutual fund", crypto: "crypto", insurance: "insurance policy", other: "retirement, gold or shares" }[b]}
               </Button>
             </Tabs.Content>

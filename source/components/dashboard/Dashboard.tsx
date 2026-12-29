@@ -9,6 +9,7 @@ import { usePortfolio, type PriceStatus } from "@/hooks/usePortfolio";
 import { holdingTag, isOld } from "@/lib/freshness";
 import { GLOSSARY } from "@/lib/glossary";
 import { t } from "@/lib/i18n";
+import { waysToImprove } from "@/lib/improve";
 import { analyzePortfolio, ownerOf } from "@/lib/mathEngine";
 import { backupDue, loanBalance } from "@/lib/money";
 import { monthName, monthOf } from "@/lib/rhythm";
@@ -18,6 +19,7 @@ import { OWNERS, type BucketId, type Holding, type Owner, type PriceBook, type S
 import { cn } from "@/lib/utils";
 import { CautionCards } from "./CautionCards";
 import { MoneyRing } from "./Charts";
+import { Calc, CALCS } from "./Calc";
 import { Compare } from "./Compare";
 import { ComparisonTable } from "./ComparisonTable";
 import { Explore } from "./Explore";
@@ -56,7 +58,7 @@ function priceText(prices: PriceBook, status: PriceStatus): { text: string; ok: 
 const hashNow = () => window.location.hash.split("/")[0];
 const VIEWS = [["portfolio", "My portfolio", WalletCards], ["month", "This month", CalendarCheck], ["plan", "Plan", ChartNoAxesGantt], ["explore", "Explore", Compass], ["tools", "Tools", Wrench]] as const;
 /** Pages that are opened from another one. The second part is the menu entry they belong to. */
-const INNER = { sold: ["What I sold", "tools"], flags: ["Red flags", "portfolio"], compare: ["Compare", "tools"], fit: ["Find what fits", "tools"], afford: ["Can I afford this?", "tools"], budget: ["Budget Day", "tools"], return: ["Return Filing Helper", "tools"], year: ["Year in Money", "month"] } as const;
+const INNER = { calc: ["Calculator", "tools"], sold: ["What I sold", "tools"], flags: ["Red flags", "portfolio"], compare: ["Compare", "tools"], fit: ["Find what fits", "tools"], afford: ["Can I afford this?", "tools"], budget: ["Budget Day", "tools"], return: ["Return Filing Helper", "tools"], year: ["Year in Money", "month"] } as const;
 type Inner = keyof typeof INNER;
 type View = (typeof VIEWS)[number][0] | "welcome" | "privacy" | Inner;
 const viewFromHash = (): View | null => (hashNow() === "#welcome" ? "welcome" : hashNow() === "#privacy" ? "privacy" : hashNow().slice(1) in INNER ? (hashNow().slice(1) as Inner) : VIEWS.find(([v]) => `#${v}` === hashNow())?.[0] ?? null);
@@ -155,7 +157,7 @@ export function Dashboard() {
         />
       ) : view === "privacy" ? <PrivacyPage key={address} deleted={address === "#privacy/deleted"} /> : (
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
-          <h1 className="sr-only">{view in INNER ? INNER[view as Inner][0] : t(VIEWS.find(([v]) => v === view)![1])}</h1>
+          <h1 className="sr-only">{view === "calc" ? CALCS[(address.split("/")[1] in CALCS ? address.split("/")[1] : "gap") as keyof typeof CALCS][0] : view in INNER ? INNER[view as Inner][0] : t(VIEWS.find(([v]) => v === view)![1])}</h1>
           {!p.saved && <p role="alert" className="rounded-lg bg-amber-100 px-4 py-3 text-amber-950">This browser is blocking storage, so changes will be lost when the page closes. Use Export to keep a copy.</p>}
           {sample && (
             <div className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-amber-500 bg-amber-100 py-2.5 pl-5 pr-2.5 text-amber-950">
@@ -168,11 +170,12 @@ export function Dashboard() {
             : view === "month" ? <Month portfolio={portfolio} analysis={full} prices={p.prices} today={today} sample={sample} onPatch={p.patch} onBackup={backup} onEdit={(h) => setForm({ bucket: h.bucket, holding: h })} onSeen={p.noteSeen} />
             : view === "year" ? <Year portfolio={portfolio} today={today} />
             : view === "tools" ? <Tools />
+            : view === "calc" ? <Calc key={address} id={address.split("/")[1]} portfolio={portfolio} analysis={full} today={today} />
             : view === "sold" ? <Sold portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} />
             : view === "afford" ? <Afford portfolio={portfolio} analysis={full} today={today} />
             : view === "budget" ? <BudgetDay portfolio={portfolio} analysis={full} today={today} />
             : view === "return" ? <ReturnHelper portfolio={portfolio} analysis={full} today={today} />
-            : view === "plan" ? <Plan key={address} initial={address.split("/")[1]} portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} /> : view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
+            : view === "plan" ? <Plan key={address} initial={address.split("/")[1]} part={address.split("/")[2]} tips={waysToImprove(portfolio, full, today)} portfolio={portfolio} analysis={full} today={today} onPatch={p.patch} /> : view === "compare" ? <Compare holdings={portfolio.holdings} analysis={full} settings={portfolio.settings} today={today} />
             : view === "explore" ? <Explore holdings={portfolio.holdings} analysis={full} initial={address.split("/")[1]} code={address.split("/")[2]} key={address} settings={portfolio.settings} today={today} onAdd={(bucket, prefill) => setForm({ bucket, holding: null, prefill })} />
               : view === "fit" ? <FitFinder settings={portfolio.settings} today={today} />
                 : (
@@ -216,6 +219,7 @@ export function Dashboard() {
                     )}
                     <HoldingsManager
                       holdings={holdings} all={portfolio.holdings} analysis={shown} prices={p.prices} settings={portfolio.settings} today={today}
+                      tips={waysToImprove({ ...portfolio, settings: trial ?? portfolio.settings, holdings, loans: mine(portfolio.loans ?? []) }, shown, today)}
                       onEdit={(bucket, holding) => setForm({ bucket, holding })} onSell={setSelling} onRemove={p.removeHolding} onReplace={p.replaceHoldings} onSample={p.loadSample} onBackup={backup}
                       onRestore={(b) => p.replaceAll({ ...b, exportedOn: today, remindAfter: undefined }, "Backup restored.")}
                     />
